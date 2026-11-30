@@ -17,22 +17,22 @@ class AvklarUnder18SøknadLøser(
 ) : AvklaringsbehovsLøser<AvklarUnder18SøknadLøsning> {
 
     override fun løs(kontekst: AvklaringsbehovKontekst, løsning: AvklarUnder18SøknadLøsning): LøsningsResultat {
-        val id = kontekst.kontekst.behandlingId
+        val behandlingId = kontekst.kontekst.behandlingId
         val alderssvar = løsning.fylt17ÅrOg9Måneder
         if (løsning.situasjon == null && (alderssvar == null ||
-                under18Repository.krevAldersgrunnlag(id).aldersgruppe == Under18Aldersgruppe.FYLT_18)) {
+                under18Repository.krevAldersgrunnlag(behandlingId).aldersgruppe == Under18Aldersgruppe.FYLT_18)) {
             throw UgyldigForespørselException("Oppgi hvilken søknadssituasjon som er avklart.")
         }
-        if (alderssvar != null && løsning.situasjon != null &&
-            under18Repository.krevAldersgrunnlag(id).aldersgruppe != Under18Aldersgruppe.FYLT_18 &&
-            (alderssvar || løsning.situasjon != Under18Søknadssituasjon.SØKER_FOR_UNG)) {
-                throw UgyldigForespørselException("Søknadsavklaringen stemmer ikke med alderssvaret.")
+        val gjelderAlderssvaret = alderssvar != null && løsning.situasjon != null &&
+            under18Repository.krevAldersgrunnlag(behandlingId).aldersgruppe != Under18Aldersgruppe.FYLT_18
+        if (gjelderAlderssvaret && (alderssvar || løsning.situasjon != Under18Søknadssituasjon.SØKER_FOR_UNG)) {
+            throw UgyldigForespørselException("Søknadsavklaringen stemmer ikke med alderssvaret.")
         }
         val avklaring = Under18Søknadsavklaring(
             løsning.situasjon, løsning.søkerVilFortsette,
-            alderssvar ?: under18Repository.hentSøknadsavklaring(id)?.fylt17ÅrOg9Måneder,
+            alderssvar ?: under18Repository.hentSøknadsavklaring(behandlingId)?.fylt17ÅrOg9Måneder,
         )
-        under18Repository.lagreSøknadsavklaring(id, avklaring)
+        under18Repository.lagreSøknadsavklaring(behandlingId, avklaring)
 
         return LøsningsResultat(
             when {

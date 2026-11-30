@@ -4,6 +4,20 @@
 
 Test `utfør` på selve steget. Gjenbruk et repository i minnet fra `lib-test`, eller lag en liten implementasjon som lagrer det steget trenger. Gi steget en fake gateway med et fast svar. Eksemplet bruker plassholdernavn:
 
+Opprett testdata med et kall fra hver testmetode, ikke i klassefelt eller `@BeforeEach`.
+En oppsettshjelper skal returnere nye data ved hvert kall. Bruk returverdiene lokalt og send dem
+eksplisitt til andre hjelpere. Repository-objekter kan deles når hver test bruker egne id-er.
+Se `flyt/src/test/kotlin/no/nav/aap/postmottak/forretningsflyt/steg/under18/OpprettUnder18DokumentbehandlingerStegTest.kt`.
+Behold domenenavn i lokale variabler: `behandlingId`, ikke `id`, og `informasjonskrav`, ikke `krav`.
+
+Hver steg- eller in-memory-test skal ha én oppførsel som mål. Skill aldersregler fra
+retry-logikk i dokumentsteget. Flere asserter kan beskrive samme oppførsel; del testen når
+den tester uavhengige regler. Tunge flyttester kan fortsatt dekke hele forløp.
+
+Korte tester med input og ett forventet resultat egner seg for parametrisering.
+Bruk en tabell med testtilfeller fremfor nesten like testmetoder, som i `Under18AldersgruppeTest`.
+Hver rad blir en egen testkjøring. Ikke bruk dette mønsteret til å gjenta tunge flyttester.
+
 ```kotlin
 @Test
 fun `lagrer bare én vurdering når steget kjører på nytt`() {

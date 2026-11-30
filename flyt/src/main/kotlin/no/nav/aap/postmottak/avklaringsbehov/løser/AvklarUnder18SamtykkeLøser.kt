@@ -27,7 +27,7 @@ class AvklarUnder18SamtykkeLøser(
 ) : AvklaringsbehovsLøser<AvklarUnder18SamtykkeLøsning> {
 
     override fun løs(kontekst: AvklaringsbehovKontekst, løsning: AvklarUnder18SamtykkeLøsning): LøsningsResultat {
-        val id = kontekst.kontekst.behandlingId
+        val behandlingId = kontekst.kontekst.behandlingId
         val beggeForeldreSamtykket = løsning.beggeForeldreSamtykket
         val samtykkeJournalpostIder = løsning.samtykkeJournalpostIder.map(::JournalpostId)
         validerSamtykkereferanser(kontekst, samtykkeJournalpostIder)
@@ -41,8 +41,8 @@ class AvklarUnder18SamtykkeLøser(
         )
 
         if (!beggeForeldreSamtykket) {
-            val grunnlag = under18Repository.krevAldersgrunnlag(id)
-            val alderssvar = under18Repository.hentSøknadsavklaring(id)?.fylt17ÅrOg9Måneder
+            val grunnlag = under18Repository.krevAldersgrunnlag(behandlingId)
+            val alderssvar = under18Repository.hentSøknadsavklaring(behandlingId)?.fylt17ÅrOg9Måneder
             if (Under18Aldersgruppe.vurder(grunnlag.fødselsdato, klokke.dagensDato(), alderssvar) == Under18Aldersgruppe.SAMTYKKE) {
                 val vent = Definisjon.VENT_PA_UNDER18_SAMTYKKE
                 avklaringsbehovRepository.hentAvklaringsbehovene(kontekst.kontekst.behandlingId).leggTil(

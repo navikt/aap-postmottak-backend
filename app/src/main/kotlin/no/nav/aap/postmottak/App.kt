@@ -38,8 +38,8 @@ import no.nav.aap.postmottak.api.faktagrunnlag.dokument.journalposterApi
 import no.nav.aap.postmottak.api.faktagrunnlag.overlevering.overleveringApi
 import no.nav.aap.postmottak.api.faktagrunnlag.sak.finnSakApi
 import no.nav.aap.postmottak.api.faktagrunnlag.strukturering.digitaliseringApi
-import no.nav.aap.postmottak.api.faktagrunnlag.under18.under18Api
 import no.nav.aap.postmottak.api.faktagrunnlag.tema.avklarTemaApi
+import no.nav.aap.postmottak.api.faktagrunnlag.under18.under18Api
 import no.nav.aap.postmottak.api.flyt.avklaringsbehovApi
 import no.nav.aap.postmottak.api.flyt.behandlingApi
 import no.nav.aap.postmottak.api.flyt.flytApi

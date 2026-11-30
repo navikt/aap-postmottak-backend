@@ -4,7 +4,7 @@ import com.papsign.ktor.openapigen.route.path.normal.NormalOpenAPIRoute
 import com.papsign.ktor.openapigen.route.response.respond
 import com.papsign.ktor.openapigen.route.response.respondWithStatus
 import com.papsign.ktor.openapigen.route.route
-import io.ktor.http.HttpStatusCode
+import io.ktor.http.*
 import no.nav.aap.komponenter.dbconnect.transaction
 import no.nav.aap.komponenter.gateway.GatewayProvider
 import no.nav.aap.komponenter.httpklient.exception.UgyldigForespørselException
@@ -40,7 +40,10 @@ fun NormalOpenAPIRoute.under18Api(
     route("/api/behandling/{referanse}/grunnlag/under18") {
         authorizedGet<BehandlingsreferansePathParam, Under18Grunnlag>(
             AuthorizationParamPathConfig(
-                journalpostPathParam = JournalpostPathParam("referanse", journalpostIdFraBehandlingResolver(repositoryRegistry, dataSource))
+                journalpostPathParam = JournalpostPathParam(
+                    "referanse",
+                    journalpostIdFraBehandlingResolver(repositoryRegistry, dataSource)
+                )
             )
         ) { req ->
             val grunnlag = dataSource.transaction(readOnly = true) {
@@ -51,14 +54,16 @@ fun NormalOpenAPIRoute.under18Api(
                 saf = gatewayProvider.provide(),
                 kanLese = { id ->
                     TilgangGateway.harTilgangTilJournalpost(
-                        JournalpostTilgangRequest(id.referanse, operasjon = Operasjon.SE, påkrevdRolle = emptyList()), brukerToken
+                        JournalpostTilgangRequest(id.referanse, operasjon = Operasjon.SE, påkrevdRolle = emptyList()),
+                        brukerToken
                     ).tilgang
                 },
                 hentDokumentbehandling = { nyId ->
                     dataSource.transaction(readOnly = true) { connection ->
                         val repositories = repositoryRegistry.provider(connection)
-                        val behandlinger = repositories.provide<BehandlingRepository>().hentAlleBehandlingerForJournalpost(nyId)
-                            .filter { it.typeBehandling == TypeBehandling.DokumentHåndtering }
+                        val behandlinger =
+                            repositories.provide<BehandlingRepository>().hentAlleBehandlingerForJournalpost(nyId)
+                                .filter { it.typeBehandling == TypeBehandling.DokumentHåndtering }
                         check(behandlinger.size <= 1) { "Flere dokumentbehandlinger for tilknyttet journalpost $nyId" }
                         behandlinger.singleOrNull()?.let { repositories.behandlingDto(it) }
                     }
@@ -74,15 +79,16 @@ private fun RepositoryProvider.hentUnder18Grunnlag(req: BehandlingsreferansePath
     if (behandling.typeBehandling != TypeBehandling.Under18) {
         throw UgyldigForespørselException("Behandlingen er ikke en Under18-behandling")
     }
-    val id = behandling.id
+    val behandlingId = behandling.id
     val under18 = provide<Under18Repository>()
     return Under18Grunnlag(
         behandlingDto(behandling),
-        provide<SaksnummerRepository>().hentSakVurdering(id)?.saksnummer,
-        under18.hentAldersgrunnlag(id),
-        under18.hentSøknadsavklaring(id),
-        under18.hentAktivSamtykkevurdering(id),
-        under18.hentSøknadsgrunnlag(id).søknader.sortedBy { it.referanse }.map { Under18SøknadDto(it, null, null) },
+        provide<SaksnummerRepository>().hentSakVurdering(behandlingId)?.saksnummer,
+        under18.hentAldersgrunnlag(behandlingId),
+        under18.hentSøknadsavklaring(behandlingId),
+        under18.hentAktivSamtykkevurdering(behandlingId),
+        under18.hentSøknadsgrunnlag(behandlingId).søknader.sortedBy { it.referanse }
+            .map { Under18SøknadDto(it, null, null) },
     )
 }
 
@@ -104,15 +110,21 @@ private suspend fun Under18Grunnlag.medDokumentbehandlinger(
     hentDokumentbehandling: (JournalpostId) -> Under18BehandlingDto?,
 ): Under18Grunnlag? {
     val journalposter = søknader.map { it.journalpostId } +
-        samtykkevurdering?.samtykkeJournalpostIder.orEmpty()
-    if (!journalposter.distinct().all { kanLese(it) }) return null
-    val sak = saksnummer ?: return this
-    return copy(søknader = søknader.map { søknad ->
-        val kilde = saf.hentJournalpost(søknad.journalpostId)
-        val tilknyttede = saf.hentTilknyttedeJournalposter(DokumentInfoId(kilde.dokumenter.first().dokumentInfoId))
-        val nyId = tilknyttede.finnPåKelvinSak(søknad.journalpostId, kilde.dokumenter.map { it.dokumentInfoId }.toSet(), sak)
-            ?: return@map søknad
-        if (!kanLese(nyId)) return null
-        søknad.copy(tilknyttetJournalpostId = nyId, dokumentbehandling = hentDokumentbehandling(nyId))
-    })
+            samtykkevurdering?.samtykkeJournalpostIder.orEmpty()
+    return when {
+        !journalposter.distinct().all { kanLese(it) } -> null
+        saksnummer == null -> this
+        else -> copy(søknader = søknader.map { søknad ->
+            val kilde = saf.hentJournalpost(søknad.journalpostId)
+            val tilknyttede = saf.hentTilknyttedeJournalposter(DokumentInfoId(kilde.dokumenter.first().dokumentInfoId))
+            val nyId = tilknyttede.finnPåKelvinSak(
+                søknad.journalpostId, kilde.dokumenter.map { it.dokumentInfoId }.toSet(), saksnummer
+            )
+            when {
+                nyId == null -> søknad
+                !kanLese(nyId) -> return null
+                else -> søknad.copy(tilknyttetJournalpostId = nyId, dokumentbehandling = hentDokumentbehandling(nyId))
+            }
+        })
+    }
 }

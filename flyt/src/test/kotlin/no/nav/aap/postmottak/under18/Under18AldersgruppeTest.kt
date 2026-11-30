@@ -1,27 +1,28 @@
 package no.nav.aap.postmottak.under18
 
 import org.assertj.core.api.Assertions.assertThat
-import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 import java.time.LocalDate
 
 class Under18AldersgruppeTest {
-    private val fødselsdato = LocalDate.of(2008, 5, 31)
-
-    @Test
-    fun `grensene er 17 år og 9 måneder og 18 år`() {
-        assertThat(vurder(LocalDate.of(2026, 2, 27))).isEqualTo(Under18Aldersgruppe.FOR_UNG)
-        assertThat(vurder(LocalDate.of(2026, 2, 28))).isEqualTo(Under18Aldersgruppe.SAMTYKKE)
-        assertThat(vurder(LocalDate.of(2026, 5, 30))).isEqualTo(Under18Aldersgruppe.SAMTYKKE)
-        assertThat(vurder(LocalDate.of(2026, 5, 31))).isEqualTo(Under18Aldersgruppe.FYLT_18)
+    @ParameterizedTest(name = "fødselsdato={0}, alderssvar={1} -> {2}")
+    @CsvSource(
+        "2002-04-02, null, FOR_UNG",
+        "2002-04-01, null, SAMTYKKE",
+        "2002-01-02, null, SAMTYKKE",
+        "2002-01-01, null, FYLT_18",
+        "2003-01-01, true, SAMTYKKE",
+        "2002-01-01, false, FYLT_18",
+        nullValues = ["null"],
+    )
+    fun `vurderer aldersgruppen`(
+        fødselsdato: LocalDate,
+        fylt17ÅrOg9Måneder: Boolean?,
+        forventetAldersgruppe: Under18Aldersgruppe,
+    ) {
+        val vurderingsdato = LocalDate.of(2020, 1, 1)
+        assertThat(Under18Aldersgruppe.vurder(fødselsdato, vurderingsdato, fylt17ÅrOg9Måneder))
+            .isEqualTo(forventetAldersgruppe)
     }
-
-    @Test
-    fun `saksbehandlers svar gjelder bare grensen på 17 år og 9 måneder`() {
-        assertThat(Under18Aldersgruppe.vurder(fødselsdato, fødselsdato.plusYears(17), true))
-            .isEqualTo(Under18Aldersgruppe.SAMTYKKE)
-        assertThat(Under18Aldersgruppe.vurder(fødselsdato, fødselsdato.plusYears(18), false))
-            .isEqualTo(Under18Aldersgruppe.FYLT_18)
-    }
-
-    private fun vurder(dato: LocalDate) = Under18Aldersgruppe.vurder(fødselsdato, dato)
 }

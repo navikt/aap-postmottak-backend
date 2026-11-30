@@ -45,9 +45,10 @@ import no.nav.aap.postmottak.hendelse.mottak.BehandlingSattPåVent
 import no.nav.aap.postmottak.journalpostogbehandling.behandling.Behandling
 import no.nav.aap.postmottak.journalpostogbehandling.behandling.BehandlingId
 import no.nav.aap.postmottak.journalpostogbehandling.behandling.BehandlingRepository
-import no.nav.aap.postmottak.journalpostogbehandling.flyt.StegStatus
 import no.nav.aap.postmottak.journalpostogbehandling.journalpost.Brevkoder
 import no.nav.aap.postmottak.journalpostogbehandling.journalpost.DokumentInfoId
+import no.nav.aap.postmottak.under18.Under18Søknadsgrunnlag
+import no.nav.aap.postmottak.faktagrunnlag.register.PersonRepository
 import no.nav.aap.postmottak.klient.defaultGatewayProvider
 import no.nav.aap.postmottak.kontrakt.avklaringsbehov.Definisjon
 import no.nav.aap.postmottak.kontrakt.behandling.Status
@@ -85,8 +86,6 @@ import no.nav.aap.postmottak.test.modell.TestPerson
 import no.nav.aap.postmottak.gateway.Klokke
 import no.nav.aap.postmottak.gateway.BrukerIdType
 import no.nav.aap.postmottak.journalpostogbehandling.journalpost.Person
-import no.nav.aap.postmottak.under18.Under18Søknadsgrunnlag
-import no.nav.aap.postmottak.faktagrunnlag.register.PersonRepository
 import no.nav.aap.postmottak.under18.Under18Søknadssituasjon
 import no.nav.aap.postmottak.test.modell.TestKelvinSak
 import no.nav.aap.postmottak.test.modell.TestPersoner
@@ -1457,10 +1456,12 @@ class Flyttest : WithDependencies {
         }.journalpostId()
         val behandlingId = dataSource.transaction { connection ->
             val repositories = repositoryRegistry.provider(connection)
-            val id = repositories.provide<BehandlingRepository>().opprettBehandling(journalpostId, TypeBehandling.Under18)
+            val behandlingId =
+                repositories.provide<BehandlingRepository>().opprettBehandling(journalpostId, TypeBehandling.Under18)
             val personId = repositories.provide<PersonRepository>().finnEllerOpprett(person.identer.toList()).id
-            repositories.provide<Under18Repository>().lagreSøknadsgrunnlag(id, Under18Søknadsgrunnlag(personId, setOf(journalpostId)))
-            id
+            repositories.provide<Under18Repository>()
+                .lagreSøknadsgrunnlag(behandlingId, Under18Søknadsgrunnlag(personId, setOf(journalpostId)))
+            behandlingId
         }
         triggProsesserBehandling(journalpostId, behandlingId)
         return hentBehandling(behandlingId)
@@ -1481,10 +1482,11 @@ class Flyttest : WithDependencies {
             .filter { it.typeBehandling == TypeBehandling.DokumentHåndtering }
     }
 
-    private fun personForBehandling(behandling: Behandling): Person = dataSource.transaction(readOnly = true) { connection ->
-        repositoryRegistry.provider(connection).provide<JournalpostRepository>()
-            .hentHvisEksisterer(behandling.journalpostId)!!.person
-    }
+    private fun personForBehandling(behandling: Behandling): Person =
+        dataSource.transaction(readOnly = true) { connection ->
+            repositoryRegistry.provider(connection).provide<JournalpostRepository>()
+                .hentHvisEksisterer(behandling.journalpostId)!!.person
+        }
 
     private fun settFristTilIdag(behandlingId: BehandlingId, definisjon: Definisjon) {
         dataSource.transaction { connection ->
