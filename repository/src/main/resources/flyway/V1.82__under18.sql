@@ -11,7 +11,7 @@ CREATE TABLE under18_samlingsgrunnlag (
     id BIGSERIAL PRIMARY KEY,
     behandling_id BIGINT NOT NULL REFERENCES behandling,
     samling_id BIGINT NOT NULL REFERENCES under18_samling,
-    opprettet_tid TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    opprettet_tid TIMESTAMP NOT NULL,
     aktiv BOOLEAN NOT NULL DEFAULT TRUE
 );
 CREATE UNIQUE INDEX under18_aktiv_samling ON under18_samlingsgrunnlag (behandling_id) WHERE aktiv;
@@ -33,7 +33,7 @@ CREATE TABLE under18_aldersgrunnlag (
     behandling_id BIGINT NOT NULL REFERENCES behandling,
     aldersvurdering_id BIGINT NOT NULL REFERENCES under18_aldersvurdering,
     aktiv BOOLEAN NOT NULL DEFAULT TRUE,
-    opprettet_tid TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+    opprettet_tid TIMESTAMP NOT NULL
 );
 CREATE UNIQUE INDEX under18_aktivt_aldersgrunnlag ON under18_aldersgrunnlag (behandling_id) WHERE aktiv;
 
@@ -48,7 +48,7 @@ CREATE TABLE under18_soknadsavklaring_grunnlag (
     behandling_id BIGINT NOT NULL REFERENCES behandling,
     soknadsavklaring_id BIGINT NOT NULL REFERENCES under18_soknadsavklaring,
     aktiv BOOLEAN NOT NULL DEFAULT TRUE,
-    opprettet_tid TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+    opprettet_tid TIMESTAMP NOT NULL
 );
 CREATE UNIQUE INDEX under18_aktiv_soknadsavklaring ON under18_soknadsavklaring_grunnlag (behandling_id) WHERE aktiv;
 
@@ -62,6 +62,6 @@ CREATE TABLE under18_samtykkegrunnlag (
     behandling_id BIGINT NOT NULL REFERENCES behandling,
     samtykkevurdering_id BIGINT NOT NULL REFERENCES under18_samtykkevurdering,
     aktiv BOOLEAN NOT NULL DEFAULT TRUE,
-    opprettet_tid TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+    opprettet_tid TIMESTAMP NOT NULL
 );
 CREATE UNIQUE INDEX under18_aktiv_samtykkevurdering ON under18_samtykkegrunnlag (behandling_id) WHERE aktiv;

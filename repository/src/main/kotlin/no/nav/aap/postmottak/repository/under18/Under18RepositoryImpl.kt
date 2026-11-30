@@ -9,6 +9,7 @@ import no.nav.aap.postmottak.under18.Under18Repository
 import no.nav.aap.postmottak.under18.Under18SamtykkeVurdering
 import no.nav.aap.postmottak.under18.Under18Søknadsavklaring
 import no.nav.aap.postmottak.under18.Under18Søknadsgrunnlag
+import java.time.LocalDateTime
 
 class Under18RepositoryImpl(private val connection: DBConnection) : Under18Repository {
     companion object : Factory<Under18RepositoryImpl> {
@@ -33,36 +34,42 @@ class Under18RepositoryImpl(private val connection: DBConnection) : Under18Repos
     }
 
     override fun hentSøknadsgrunnlag(behandlingId: BehandlingId): Under18Søknadsgrunnlag =
-        checkNotNull(connection.queryFirstOrNull("""
+        checkNotNull(
+            connection.queryFirstOrNull(
+                """
             SELECT s.person_id, s.journalpost_ider FROM under18_samlingsgrunnlag g
             JOIN under18_samling s ON s.id = g.samling_id WHERE g.behandling_id = ? AND g.aktiv
-        """.trimIndent()) {
-            setParams { setLong(1, behandlingId.id) }
-            setRowMapper {
-                Under18Søknadsgrunnlag(
-                    personId = it.getLong("person_id"),
-                    søknader = it.getArray("journalpost_ider", Long::class).mapTo(mutableSetOf(), ::JournalpostId),
-                )
-            }
-        }) { "Mangler søknadsgrunnlag for $behandlingId" }
+        """.trimIndent()
+            ) {
+                setParams { setLong(1, behandlingId.id) }
+                setRowMapper {
+                    Under18Søknadsgrunnlag(
+                        personId = it.getLong("person_id"),
+                        søknader = it.getArray("journalpost_ider", Long::class).mapTo(mutableSetOf(), ::JournalpostId),
+                    )
+                }
+            }) { "Mangler søknadsgrunnlag for $behandlingId" }
 
     override fun lagreAldersgrunnlag(behandlingId: BehandlingId, grunnlag: Under18Aldersgrunnlag) {
         if (hentAldersgrunnlag(behandlingId) == grunnlag) return
-        val id = connection.executeReturnKey("INSERT INTO under18_aldersvurdering (fodselsdato, aldersgruppe) VALUES (?, ?)") {
-            setParams {
-                setLocalDate(1, grunnlag.fødselsdato)
-                setEnumName(2, grunnlag.aldersgruppe)
+        val id =
+            connection.executeReturnKey("INSERT INTO under18_aldersvurdering (fodselsdato, aldersgruppe) VALUES (?, ?)") {
+                setParams {
+                    setLocalDate(1, grunnlag.fødselsdato)
+                    setEnumName(2, grunnlag.aldersgruppe)
+                }
             }
-        }
         erstattGrunnlag(behandlingId, "under18_aldersgrunnlag", "aldersvurdering_id", id)
     }
 
     override fun hentAldersgrunnlag(behandlingId: BehandlingId): Under18Aldersgrunnlag? =
-        connection.queryFirstOrNull("""
+        connection.queryFirstOrNull(
+            """
             SELECT fodselsdato, aldersgruppe
             FROM under18_aldersgrunnlag g JOIN under18_aldersvurdering v ON v.id = g.aldersvurdering_id
             WHERE g.behandling_id = ? AND g.aktiv
-        """.trimIndent()) {
+        """.trimIndent()
+        ) {
             setParams { setLong(1, behandlingId.id) }
             setRowMapper {
                 Under18Aldersgrunnlag(it.getLocalDate("fodselsdato"), it.getEnum("aldersgruppe"))
@@ -70,10 +77,12 @@ class Under18RepositoryImpl(private val connection: DBConnection) : Under18Repos
         }
 
     override fun lagreSøknadsavklaring(behandlingId: BehandlingId, avklaring: Under18Søknadsavklaring) {
-        val id = connection.executeReturnKey("""
+        val id = connection.executeReturnKey(
+            """
             INSERT INTO under18_soknadsavklaring (situasjon, vil_fortsette, fylt_17_aar_og_9_maaneder)
             VALUES (?, ?, ?)
-        """.trimIndent()) {
+        """.trimIndent()
+        ) {
             setParams {
                 setEnumName(1, avklaring.situasjon)
                 setBoolean(2, avklaring.søkerVilFortsette)
@@ -84,24 +93,30 @@ class Under18RepositoryImpl(private val connection: DBConnection) : Under18Repos
     }
 
     override fun hentSøknadsavklaring(behandlingId: BehandlingId): Under18Søknadsavklaring? =
-        connection.queryFirstOrNull("""
+        connection.queryFirstOrNull(
+            """
             SELECT situasjon, vil_fortsette, fylt_17_aar_og_9_maaneder
             FROM under18_soknadsavklaring_grunnlag g JOIN under18_soknadsavklaring v ON v.id = g.soknadsavklaring_id
             WHERE g.behandling_id = ? AND g.aktiv
-        """.trimIndent()) {
+        """.trimIndent()
+        ) {
             setParams { setLong(1, behandlingId.id) }
             setRowMapper {
                 Under18Søknadsavklaring(
-                    it.getEnumOrNull("situasjon"), it.getBooleanOrNull("vil_fortsette"), it.getBooleanOrNull("fylt_17_aar_og_9_maaneder")
+                    it.getEnumOrNull("situasjon"),
+                    it.getBooleanOrNull("vil_fortsette"),
+                    it.getBooleanOrNull("fylt_17_aar_og_9_maaneder")
                 )
             }
         }
 
     override fun lagreSamtykkevurdering(behandlingId: BehandlingId, vurdering: Under18SamtykkeVurdering) {
-        val id = connection.executeReturnKey("""
+        val id = connection.executeReturnKey(
+            """
             INSERT INTO under18_samtykkevurdering (begge_foreldre_samtykket, journalpost_ider)
             VALUES (?, ?)
-        """.trimIndent()) {
+        """.trimIndent()
+        ) {
             setParams {
                 setBoolean(1, vurdering.beggeForeldreSamtykket)
                 setLongArray(2, vurdering.samtykkeJournalpostIder.map { it.referanse })
@@ -111,24 +126,37 @@ class Under18RepositoryImpl(private val connection: DBConnection) : Under18Repos
     }
 
     override fun hentAktivSamtykkevurdering(behandlingId: BehandlingId): Under18SamtykkeVurdering? =
-        connection.queryFirstOrNull("""
+        connection.queryFirstOrNull(
+            """
             SELECT begge_foreldre_samtykket, journalpost_ider FROM under18_samtykkegrunnlag g
             JOIN under18_samtykkevurdering v ON v.id = g.samtykkevurdering_id WHERE g.behandling_id = ? AND g.aktiv
-        """.trimIndent()) {
+        """.trimIndent()
+        ) {
             setParams { setLong(1, behandlingId.id) }
             setRowMapper {
-                Under18SamtykkeVurdering(it.getBoolean("begge_foreldre_samtykket"), it.getArray("journalpost_ider", Long::class).map(::JournalpostId))
+                Under18SamtykkeVurdering(
+                    it.getBoolean("begge_foreldre_samtykket"),
+                    it.getArray("journalpost_ider", Long::class).map(::JournalpostId)
+                )
             }
         }
 
-    private fun erstattGrunnlag(behandlingId: BehandlingId, tabell: String, vurderingskolonne: String, vurderingId: Long) {
+    private fun erstattGrunnlag(
+        behandlingId: BehandlingId,
+        tabell: String,
+        vurderingskolonne: String,
+        vurderingId: Long
+    ) {
         connection.execute("UPDATE $tabell SET aktiv = FALSE WHERE behandling_id = ? AND aktiv") {
             setParams { setLong(1, behandlingId.id) }
         }
-        connection.execute("INSERT INTO $tabell (behandling_id, $vurderingskolonne) VALUES (?, ?)") {
+        connection.execute(
+            "INSERT INTO $tabell (behandling_id, $vurderingskolonne, opprettet_tid) VALUES (?, ?, ?)"
+        ) {
             setParams {
                 setLong(1, behandlingId.id)
                 setLong(2, vurderingId)
+                setLocalDateTime(3, LocalDateTime.now())
             }
         }
     }
