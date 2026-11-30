@@ -11,6 +11,7 @@ import no.nav.aap.postmottak.faktagrunnlag.InformasjonskravRegisterdata
 import no.nav.aap.postmottak.faktagrunnlag.Informasjonskravkonstruktør
 import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.JournalpostInformasjonskrav
 import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.JournalpostRepository
+import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.sak.SaksnummerRepository
 import no.nav.aap.postmottak.gateway.Klokke
 import no.nav.aap.postmottak.gateway.PersondataGateway
 import no.nav.aap.postmottak.journalpostogbehandling.Ident
@@ -22,6 +23,7 @@ class Under18FødselsdatoInformasjonskrav(
     private val under18Repository: Under18Repository,
     private val persondataGateway: PersondataGateway,
     private val klokke: Klokke,
+    private val saker: SaksnummerRepository,
 ) : Informasjonskrav<Under18FødselsdatoInformasjonskrav.Input, Under18FødselsdatoInformasjonskrav.Registerdata> {
     data class Input(val ident: Ident, val vurderingsdato: LocalDate) : InformasjonskravInput
 
@@ -39,6 +41,7 @@ class Under18FødselsdatoInformasjonskrav(
             repositoryProvider.provide(),
             gatewayProvider.provide(),
             gatewayProvider.provide(),
+            repositoryProvider.provide(),
         )
     }
 
@@ -58,14 +61,16 @@ class Under18FødselsdatoInformasjonskrav(
 
     override fun oppdater(input: Input, registerdata: Registerdata, kontekst: FlytKontekst): Informasjonskrav.Endret {
         val fødselsdato = registerdata.fødselsdato
-        val lagretFødselsdato = under18Repository.hentFødselsdato(kontekst.behandlingId)
-        val aldersgruppe = Under18Aldersgruppe.vurder(fødselsdato, input.vurderingsdato)
-        val lagretAldersgruppe = under18Repository.hentAldersgruppe(kontekst.behandlingId)
-        if (lagretFødselsdato == fødselsdato && lagretAldersgruppe == aldersgruppe) {
-            return IKKE_ENDRET
+        val tidligere = under18Repository.hentAldersgrunnlag(kontekst.behandlingId)
+        val svar = under18Repository.hentSøknadsavklaring(kontekst.behandlingId)?.fylt17ÅrOg9Måneder
+        val aldersgruppe = if (saker.hentSakVurdering(kontekst.behandlingId)?.saksnummer != null) {
+            checkNotNull(tidligere) { "Mangler aldersgrunnlag for opprettet Kelvin-sak" }.aldersgruppe
+        } else {
+            Under18Aldersgruppe.vurder(fødselsdato, input.vurderingsdato, svar)
         }
-        under18Repository.lagreFødselsdato(kontekst.behandlingId, fødselsdato)
-        under18Repository.lagreAldersgruppe(kontekst.behandlingId, aldersgruppe)
-        return if (lagretFødselsdato == null) IKKE_ENDRET else ENDRET
+        val grunnlag = Under18Aldersgrunnlag(fødselsdato, aldersgruppe)
+        if (grunnlag == tidligere) return IKKE_ENDRET
+        under18Repository.lagreAldersgrunnlag(kontekst.behandlingId, grunnlag)
+        return if (tidligere == null) IKKE_ENDRET else ENDRET
     }
 }

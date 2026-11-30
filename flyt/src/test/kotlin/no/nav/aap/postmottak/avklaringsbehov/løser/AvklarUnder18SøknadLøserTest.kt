@@ -1,7 +1,6 @@
 package no.nav.aap.postmottak.avklaringsbehov.løser
 
 import no.nav.aap.komponenter.httpklient.exception.UgyldigForespørselException
-import no.nav.aap.komponenter.repository.RepositoryRegistry
 import no.nav.aap.postmottak.SYSTEMBRUKER
 import no.nav.aap.postmottak.avklaringsbehov.AvklaringsbehovKontekst
 import no.nav.aap.postmottak.avklaringsbehov.løsning.AvklarUnder18SøknadLøsning
@@ -10,8 +9,8 @@ import no.nav.aap.postmottak.journalpostogbehandling.flyt.FlytKontekst
 import no.nav.aap.postmottak.klient.createGatewayProvider
 import no.nav.aap.postmottak.kontrakt.behandling.TypeBehandling
 import no.nav.aap.postmottak.kontrakt.journalpost.JournalpostId
-import no.nav.aap.postmottak.test.MockConnection
 import no.nav.aap.postmottak.test.fakes.InMemoryUnder18Repository
+import no.nav.aap.postmottak.test.inmemoryrepo.inMemoryRepositoryProvider
 import no.nav.aap.postmottak.under18.Under18Søknadssituasjon
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -20,9 +19,7 @@ import java.util.UUID
 
 class AvklarUnder18SøknadLøserTest {
     private val løser = AvklarUnder18SøknadLøser.konstruer(
-        RepositoryRegistry()
-            .register<InMemoryUnder18Repository>()
-            .provider(MockConnection().toDBConnection()),
+        inMemoryRepositoryProvider,
         createGatewayProvider {}
     )
 
