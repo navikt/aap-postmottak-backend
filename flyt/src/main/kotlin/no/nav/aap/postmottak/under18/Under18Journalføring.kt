@@ -46,9 +46,9 @@ class Under18Journalføring(
 
     fun under18VedBekreftetAap(journalpost: Journalpost, harKelvinSak: Boolean): Under18VedBekreftetAap? {
         val erPapirsøknad = journalpost.erPapir() && journalpost.hoveddokumentbrevkode == Brevkoder.SØKNAD.kode
-        if (!erPapirsøknad || harKelvinSak || journalpost.erUgyldig() || journalpost.status == Journalstatus.JOURNALFOERT ||
-            !unleashGateway.isEnabled(PostmottakFeature.PostmottakUnder18)
-        ) return null
+        val kanVurderesForUnder18 = erPapirsøknad && !harKelvinSak && !journalpost.erUgyldig() &&
+            journalpost.status != Journalstatus.JOURNALFOERT
+        if (!kanVurderesForUnder18 || !unleashGateway.isEnabled(PostmottakFeature.PostmottakUnder18)) return null
 
         return when {
             behandlingRepository.hentÅpenUnder18Behandling(journalpost.person.id) != null -> Under18VedBekreftetAap.LEGG_TIL

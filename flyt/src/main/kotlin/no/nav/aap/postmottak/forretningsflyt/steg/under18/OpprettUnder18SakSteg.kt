@@ -41,18 +41,18 @@ class OpprettUnder18SakSteg(
     }
 
     override fun utfør(kontekst: FlytKontekst): StegResultat {
-        val id = kontekst.behandlingId
-        saker.hentSakVurdering(id)?.let {
+        val behandlingId = kontekst.behandlingId
+        saker.hentSakVurdering(behandlingId)?.let {
             checkNotNull(it.saksnummer)
             return Fullført
         }
-        val aldersgruppe = under18Repository.krevAldersgrunnlag(id).aldersgruppe
-        val avklaring = under18Repository.hentSøknadsavklaring(id)
+        val aldersgruppe = under18Repository.krevAldersgrunnlag(behandlingId).aldersgruppe
+        val avklaring = under18Repository.hentSøknadsavklaring(behandlingId)
         val erHenlagt = avklaring?.erHenlagt(aldersgruppe) == true
         if (!erHenlagt) {
-            sjekkAvklaringForSaksopprettelse(id, aldersgruppe, avklaring)
-            val saksnummer = opprettKelvinSak(kontekst, under18Repository.hentSøknadsgrunnlag(id))
-            saker.lagreSakVurdering(id, Saksvurdering(saksnummer))
+            sjekkAvklaringForSaksopprettelse(behandlingId, aldersgruppe, avklaring)
+            val saksnummer = opprettKelvinSak(kontekst, under18Repository.hentSøknadsgrunnlag(behandlingId))
+            saker.lagreSakVurdering(behandlingId, Saksvurdering(saksnummer))
         }
         return Fullført
     }

@@ -18,12 +18,22 @@ class TilknyttetJournalpostTest {
 
     @Test
     fun `finner den tilknyttede journalposten på riktig Kelvin-sak`() {
-        val journalposter = listOf(
-            treff.copy(journalpostId = kilde.toString()),
-            treff.copy(journalpostId = "30", sak = Sak("S2", Fagsystem.KELVIN.name, Sakstype.FAGSAK)),
-            treff,
-        )
+        val journalposter = listOf(treff)
         assertThat(journalposter.finnPåKelvinSak(kilde, setOf("1"), "S1")).isEqualTo(JournalpostId(20))
+    }
+
+    @Test
+    fun `kildejournalposten regnes ikke som en tilknytning`() {
+        val journalposter = listOf(treff.copy(journalpostId = kilde.referanse.toString()))
+
+        assertThat(journalposter.finnPåKelvinSak(kilde, setOf("1"), "S1")).isNull()
+    }
+
+    @Test
+    fun `tilknytning til en annen Kelvin-sak ignoreres`() {
+        val journalposter = listOf(treff.copy(sak = Sak("S2", Fagsystem.KELVIN.name, Sakstype.FAGSAK)))
+
+        assertThat(journalposter.finnPåKelvinSak(kilde, setOf("1"), "S1")).isNull()
     }
 
     @Test

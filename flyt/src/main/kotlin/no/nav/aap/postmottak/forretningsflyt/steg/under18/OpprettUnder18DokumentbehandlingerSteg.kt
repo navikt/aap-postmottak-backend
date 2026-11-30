@@ -93,8 +93,8 @@ class OpprettUnder18DokumentbehandlingerSteg(
         check(eksisterende.size <= 1) { "Flere dokumentbehandlinger for journalpost $nyId" }
         if (eksisterende.isNotEmpty()) return
         journalposter.lagre(ny)
-        val id = behandlinger.opprettBehandling(nyId, TypeBehandling.DokumentHåndtering)
-        saker.lagreSakVurdering(id, Saksvurdering(sak))
-        jobber.leggTil(JobbInput(ProsesserBehandlingJobbUtfører).forBehandling(nyId.referanse, id.id).medCallId())
+        val behandlingId = behandlinger.opprettBehandling(nyId, TypeBehandling.DokumentHåndtering)
+        saker.lagreSakVurdering(behandlingId, Saksvurdering(sak))
+        jobber.leggTil(JobbInput(ProsesserBehandlingJobbUtfører).forBehandling(nyId.referanse, behandlingId.id).medCallId())
     }
 }
