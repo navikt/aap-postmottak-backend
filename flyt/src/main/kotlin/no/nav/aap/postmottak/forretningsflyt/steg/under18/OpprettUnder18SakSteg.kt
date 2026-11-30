@@ -77,7 +77,6 @@ class OpprettUnder18SakSteg(
         søknadsgrunnlag.sjekkEier(hovedsøknad)
         check(hovedsøknad.status == Journalstatus.JOURNALFOERT) { "Hovedsøknaden er ikke ferdigstilt" }
         val ident = hovedsøknad.person.aktivIdent()
-        check(kelvin.finnSaker(ident).isEmpty()) { "Uventet Kelvin-sak før saksopprettelse for Under18-behandling ${kontekst.behandlingId}" }
         return kelvin.finnEllerOpprettSak(ident, hovedsøknad.mottattDato).saksnummer
     }
 }

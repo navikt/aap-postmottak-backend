@@ -139,7 +139,7 @@ internal fun Application.server(
                 avklaringsbehovApi(dataSource, repositoryRegistry, gatewayProvider)
                 dokumentApi(dataSource, repositoryRegistry, gatewayProvider)
                 journalposterApi(dataSource, repositoryRegistry, gatewayProvider)
-                avklarTemaApi(dataSource, repositoryRegistry)
+                avklarTemaApi(dataSource, repositoryRegistry, gatewayProvider)
                 finnSakApi(dataSource, repositoryRegistry)
                 digitaliseringApi(dataSource, repositoryRegistry, gatewayProvider)
                 under18Api(dataSource, repositoryRegistry, gatewayProvider)

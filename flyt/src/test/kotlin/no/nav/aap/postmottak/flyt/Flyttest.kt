@@ -310,6 +310,35 @@ class Flyttest : WithDependencies {
     }
 
     @Test
+    fun `papirsøknader fra samme søker journalføres og kobles til samme Under18-behandling`() {
+        val søker = TestPersoner.leggTil(TestPerson(fødselsdato = Fødselsdato(TestKlokke.dato.minusYears(17))))
+        TemaFlytUnleash.under18 = true
+        try {
+            val søknader = List(2) {
+                val id = TestJournalposter.leggTil { person = søker; papirsøknad() }.journalpostId()
+                val behandling = opprettJournalføringsBehandling(id)
+                triggProsesserBehandling(id, behandling)
+                hentBehandling(behandling)
+                    .sjekkÅpentAvklaringsbehov(Definisjon.AVKLAR_TEMA)
+                    .løsAvklaringsBehov(AvklarTemaLøsning(skalTilAap = true))
+                prøv { assertThat(hentBehandling(behandling).status()).isEqualTo(Status.AVSLUTTET) }
+                assertThat(TestJournalposter.hentJournalpost(id.referanse)?.status).isEqualTo(Journalstatus.JOURNALFOERT)
+                id
+            }
+            val under18 = alleBehandlingerForJournalpost(søknader.first()).single { it.typeBehandling == TypeBehandling.Under18 }
+            util.ventPåSvar(under18.journalpostId.referanse, under18.id.id)
+            under18.sjekkÅpentAvklaringsbehov(Definisjon.AVKLAR_UNDER18_SØKNAD)
+            val grunnlag = dataSource.transaction(readOnly = true) {
+                repositoryRegistry.provider(it).provide<Under18Repository>().hentSøknadsgrunnlag(under18.id)
+            }
+            assertThat(grunnlag.søknader).containsExactlyInAnyOrderElementsOf(søknader)
+            assertThat(alleBehandlingerForJournalpost(søknader.last())).noneMatch { it.typeBehandling == TypeBehandling.Under18 }
+        } finally {
+            TemaFlytUnleash.under18 = false
+        }
+    }
+
+    @Test
     fun `under18 - for ung søker gir henleggelse etter bekreftelse`() {
         val behandling = opprettUnder18Behandling(fødselsdato = LocalDate.now().minusYears(17))
 
