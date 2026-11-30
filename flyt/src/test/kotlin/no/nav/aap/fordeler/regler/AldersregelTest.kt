@@ -68,5 +68,5 @@ class AldersregelTest {
 
 private object Under18Avslått : UnleashGateway by FakeUnleash {
     override fun isEnabled(featureToggle: FeatureToggle): Boolean =
-        featureToggle != PostmottakFeature.PostmottakUnder18 && FakeUnleash.isEnabled(featureToggle)
+        featureToggle != PostmottakFeature.Under18 && FakeUnleash.isEnabled(featureToggle)
 }

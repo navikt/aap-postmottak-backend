@@ -29,7 +29,7 @@ class Aldersregel(private val unleashGateway: UnleashGateway) : Regel<Aldersrege
         }
         val alder = Period.between(input.fødselsdato, input.nåDato).years
 
-        return alder >= MIN_ALDER || unleashGateway.isEnabled(PostmottakFeature.PostmottakUnder18)
+        return alder >= MIN_ALDER || unleashGateway.isEnabled(PostmottakFeature.Under18)
     }
 
     override fun regelNavn(): String {
