@@ -48,7 +48,7 @@ class Under18Journalføring(
         val erPapirsøknad = journalpost.erPapir() && journalpost.hoveddokumentbrevkode == Brevkoder.SØKNAD.kode
         val kanVurderesForUnder18 = erPapirsøknad && !harKelvinSak && !journalpost.erUgyldig() &&
             journalpost.status != Journalstatus.JOURNALFOERT
-        if (!kanVurderesForUnder18 || !unleashGateway.isEnabled(PostmottakFeature.PostmottakUnder18)) return null
+        if (!kanVurderesForUnder18 || !unleashGateway.isEnabled(PostmottakFeature.Under18)) return null
 
         return when {
             behandlingRepository.hentÅpenUnder18Behandling(journalpost.person.id) != null -> Under18VedBekreftetAap.LEGG_TIL
@@ -66,7 +66,7 @@ class Under18Journalføring(
     }
 
     fun videresend(journalpost: Journalpost) {
-        if (!unleashGateway.isEnabled(PostmottakFeature.PostmottakUnder18)) return
+        if (!unleashGateway.isEnabled(PostmottakFeature.Under18)) return
         val journalpostId = journalpost.journalpostId
         if (under18Repository.hentBehandlingForSøknad(journalpostId) != null) return
         val saf = journalpostService.hentSafJournalpost(journalpostId)

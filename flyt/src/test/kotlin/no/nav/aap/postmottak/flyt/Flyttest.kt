@@ -126,7 +126,7 @@ object TemaFlytUnleash : UnleashGateway by FakeUnleash {
     override fun isEnabled(featureToggle: FeatureToggle): Boolean =
         when (featureToggle) {
             PostmottakFeature.PostmottakVelgTema -> velgTema
-            PostmottakFeature.PostmottakUnder18 -> under18
+            PostmottakFeature.Under18 -> under18
             else -> FakeUnleash.isEnabled(featureToggle)
         }
 }
