@@ -7,6 +7,7 @@ import no.nav.aap.komponenter.dbconnect.Row
 import no.nav.aap.lookup.repository.Factory
 import no.nav.aap.postmottak.journalpostogbehandling.Ident
 import no.nav.aap.postmottak.kontrakt.journalpost.JournalpostId
+import java.time.LocalDateTime
 
 class InnkommendeJournalpostRepositoryImpl(
     private val connection: DBConnection,
@@ -138,4 +139,22 @@ class InnkommendeJournalpostRepositoryImpl(
             }
         }
     }
+
+    override fun harNyJournalpostEtter(identer: List<Ident>, tidspunkt: LocalDateTime, unntatt: JournalpostId): Boolean =
+        connection.queryFirst(
+            """
+            SELECT EXISTS (
+                SELECT 1 FROM innkommende_journalpost
+                WHERE bruker_id = ANY(?::text[]) AND journalpost_id <> ?
+                GROUP BY journalpost_id HAVING MIN(opprettet_tid) > ?
+            ) AS har_ny
+            """.trimIndent()
+        ) {
+            setParams {
+                setArray(1, identer.map { it.identifikator })
+                setLong(2, unntatt.referanse)
+                setLocalDateTime(3, tidspunkt)
+            }
+            setRowMapper { it.getBoolean("har_ny") }
+        }
 }

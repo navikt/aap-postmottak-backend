@@ -47,11 +47,15 @@ import no.nav.aap.postmottak.journalpostogbehandling.behandling.Behandling
 import no.nav.aap.postmottak.journalpostogbehandling.behandling.BehandlingId
 import no.nav.aap.postmottak.journalpostogbehandling.behandling.BehandlingRepository
 import no.nav.aap.postmottak.journalpostogbehandling.journalpost.Brevkoder
+import no.nav.aap.postmottak.journalpostogbehandling.journalpost.DokumentInfoId
+import no.nav.aap.postmottak.under18.Under18Søknadsgrunnlag
+import no.nav.aap.postmottak.faktagrunnlag.register.PersonRepository
 import no.nav.aap.postmottak.klient.defaultGatewayProvider
 import no.nav.aap.postmottak.kontrakt.avklaringsbehov.Definisjon
 import no.nav.aap.postmottak.kontrakt.behandling.Status
 import no.nav.aap.postmottak.kontrakt.behandling.TypeBehandling
 import no.nav.aap.postmottak.kontrakt.journalpost.JournalpostId
+import no.nav.aap.postmottak.kontrakt.steg.StegType
 import no.nav.aap.postmottak.mottak.JOARK_TOPIC
 import no.nav.aap.postmottak.mottak.JoarkKafkaHandler
 import no.nav.aap.postmottak.mottak.JournalfoeringHendelseAvro
@@ -66,10 +70,24 @@ import no.nav.aap.postmottak.repository.behandling.BehandlingRepositoryImpl
 import no.nav.aap.postmottak.repository.faktagrunnlag.DigitaliseringsvurderingRepositoryImpl
 import no.nav.aap.postmottak.repository.fordeler.InnkommendeJournalpostRepositoryImpl
 import no.nav.aap.postmottak.repository.journalpost.JournalpostRepositoryImpl
+import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.JournalpostRepository
 import no.nav.aap.postmottak.repository.postgresRepositoryRegistry
 import no.nav.aap.postmottak.test.FakeUnleash
 import no.nav.aap.postmottak.test.Fakes
+import no.nav.aap.postmottak.under18.Under18Repository
 import no.nav.aap.postmottak.test.fakes.TestJournalposter
+import no.nav.aap.postmottak.test.fakes.vedlegg
+import no.nav.aap.postmottak.gateway.Sakstype
+import no.nav.aap.postmottak.avklaringsbehov.løsning.AvklarUnder18SamtykkeLøsning
+import no.nav.aap.postmottak.avklaringsbehov.løsning.AvklarUnder18SøknadLøsning
+import no.nav.aap.postmottak.faktagrunnlag.register.personopplysninger.Fødselsdato
+import no.nav.aap.postmottak.kontrakt.avklaringsbehov.Status.AVSLUTTET
+import no.nav.aap.postmottak.kontrakt.avklaringsbehov.Status.OPPRETTET
+import no.nav.aap.postmottak.test.modell.TestPerson
+import no.nav.aap.postmottak.gateway.Klokke
+import no.nav.aap.postmottak.gateway.BrukerIdType
+import no.nav.aap.postmottak.journalpostogbehandling.journalpost.Person
+import no.nav.aap.postmottak.under18.Under18Søknadssituasjon
 import no.nav.aap.postmottak.test.modell.TestKelvinSak
 import no.nav.aap.postmottak.test.modell.TestPersoner
 import no.nav.joarkjournalfoeringhendelser.JournalfoeringHendelseRecord
@@ -87,7 +105,6 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.tuple
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.AfterEach
-import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
@@ -104,8 +121,22 @@ object TemaFlytUnleash : UnleashGateway by FakeUnleash {
     @Volatile
     var velgTema = false
 
+    @Volatile
+    var under18 = false
+
     override fun isEnabled(featureToggle: FeatureToggle): Boolean =
-        if (featureToggle == PostmottakFeature.PostmottakVelgTema) velgTema else FakeUnleash.isEnabled(featureToggle)
+        when (featureToggle) {
+            PostmottakFeature.PostmottakVelgTema -> velgTema
+            PostmottakFeature.Under18 -> under18
+            else -> FakeUnleash.isEnabled(featureToggle)
+        }
+}
+
+object TestKlokke : Klokke {
+    @Volatile
+    var dato: LocalDate = LocalDate.now()
+
+    override fun dagensDato(): LocalDate = dato
 }
 
 @Fakes
@@ -117,6 +148,7 @@ class Flyttest : WithDependencies {
 
         private val gatewayProvider = defaultGatewayProvider {
             register<TemaFlytUnleash>()
+            register<TestKlokke>()
         }
         private lateinit var hendelsesMottak: TestHendelsesMottak
         private lateinit var motor: Motor
@@ -218,7 +250,7 @@ class Flyttest : WithDependencies {
                     r RECORD;
                 BEGIN
                     FOR r IN (SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename NOT LIKE 'flyway_%') LOOP
-                        EXECUTE 'TRUNCATE TABLE public.' || quote_ident(r.tablename) || ' RESTART IDENTITY CASCADE';
+                        EXECUTE 'TRUNCATE TABLE public.' || quote_ident(r.tablename) || ' CASCADE';
                     END LOOP;
                 END;
                 $$;
@@ -260,21 +292,293 @@ class Flyttest : WithDependencies {
         }
 
         val behandlinger = prøv {
-            alleBehandlingerForJournalpost(journalpostID).also { require(it.size > 2) }
+            alleBehandlingerForJournalpost(journalpostID).also {
+                assertThat(it).hasSize(3)
+                    .extracting<TypeBehandling> { behandling -> behandling.typeBehandling }
+                    .containsExactlyInAnyOrder(
+                        TypeBehandling.Fordeling,
+                        TypeBehandling.Journalføring,
+                        TypeBehandling.DokumentHåndtering
+                    )
+            }
         }
 
-        assertThat(behandlinger).hasSize(3)
-            .extracting<TypeBehandling> { it.typeBehandling }
-            .containsExactlyInAnyOrder(
-                TypeBehandling.Fordeling,
-                TypeBehandling.Journalføring,
-                TypeBehandling.DokumentHåndtering
+        val behandling = behandlinger.first()
+
+        prøv {
+            assertThat(hentAvklaringsbehov(behandling)).isEmpty()
+        }
+    }
+
+    @Test
+    fun `papirsøknader fra samme søker journalføres og kobles til samme Under18-behandling`() {
+        val søker = TestPersoner.leggTil(TestPerson(fødselsdato = Fødselsdato(TestKlokke.dato.minusYears(17))))
+        TemaFlytUnleash.under18 = true
+        try {
+            val søknader = List(2) {
+                val id = TestJournalposter.leggTil { person = søker; papirsøknad() }.journalpostId()
+                val behandling = opprettJournalføringsBehandling(id)
+                triggProsesserBehandling(id, behandling)
+                hentBehandling(behandling)
+                    .sjekkÅpentAvklaringsbehov(Definisjon.AVKLAR_TEMA)
+                    .løsAvklaringsBehov(AvklarTemaLøsning(skalTilAap = true))
+                prøv { assertThat(hentBehandling(behandling).status()).isEqualTo(Status.AVSLUTTET) }
+                assertThat(TestJournalposter.hentJournalpost(id.referanse)?.status).isEqualTo(Journalstatus.JOURNALFOERT)
+                id
+            }
+            val under18 = alleBehandlingerForJournalpost(søknader.first()).single { it.typeBehandling == TypeBehandling.Under18 }
+            util.ventPåSvar(under18.journalpostId.referanse, under18.id.id)
+            under18.sjekkÅpentAvklaringsbehov(Definisjon.AVKLAR_UNDER18_SØKNAD)
+            val grunnlag = dataSource.transaction(readOnly = true) {
+                repositoryRegistry.provider(it).provide<Under18Repository>().hentSøknadsgrunnlag(under18.id)
+            }
+            assertThat(grunnlag.søknader).containsExactlyInAnyOrderElementsOf(søknader)
+            assertThat(alleBehandlingerForJournalpost(søknader.last())).noneMatch { it.typeBehandling == TypeBehandling.Under18 }
+        } finally {
+            TemaFlytUnleash.under18 = false
+        }
+    }
+
+    @Test
+    fun `under18 - for ung søker gir henleggelse etter bekreftelse`() {
+        val behandling = opprettUnder18Behandling(fødselsdato = LocalDate.now().minusYears(17))
+
+        behandling
+            .sjekkÅpentAvklaringsbehov(Definisjon.AVKLAR_UNDER18_SØKNAD)
+            .løsAvklaringsBehov(
+                AvklarUnder18SøknadLøsning(
+                    situasjon = Under18Søknadssituasjon.SØKER_FOR_UNG,
+                    søkerVilFortsette = false
+                )
             )
 
-        val behandling = behandlinger!!.first()
+        prøv { assertThat(hentBehandling(behandling.id).status()).isEqualTo(Status.AVSLUTTET) }
+        assertThat(hentAvklaringsbehov(behandling)).isEmpty()
+        assertThat(dokumentbehandlingerForSøknad(behandling.journalpostId)).isEmpty()
+    }
 
-        val åpneAvklaringsbehov = hentAvklaringsbehov(behandling)
-        assertThat(åpneAvklaringsbehov).isEmpty()
+    @Test
+    fun `under18 - søker som har fylt 18 år og ikke vil fortsette, gir henleggelse`() {
+        val behandling = opprettUnder18Behandling(fødselsdato = LocalDate.now().minusYears(18).minusDays(1))
+
+        behandling
+            .sjekkÅpentAvklaringsbehov(Definisjon.AVKLAR_UNDER18_SØKNAD)
+            .løsAvklaringsBehov(
+                AvklarUnder18SøknadLøsning(
+                    situasjon = Under18Søknadssituasjon.SØKER_FOR_UNG,
+                    søkerVilFortsette = false
+                )
+            )
+            .sjekkÅpentAvklaringsbehov(Definisjon.AVKLAR_UNDER18_SØKNAD)
+            .also { assertThat(it.status()).isEqualTo(Status.UTREDES) }
+            .løsAvklaringsBehov(
+                AvklarUnder18SøknadLøsning(
+                    situasjon = Under18Søknadssituasjon.SØKER_FYLT_18,
+                    søkerVilFortsette = false
+                )
+            )
+
+        prøv { assertThat(hentBehandling(behandling.id).status()).isEqualTo(Status.AVSLUTTET) }
+    }
+
+    @Test
+    fun `under18 - søker som har fylt 18 år og vil fortsette, går til saksopprettelse uten samtykke`() {
+        val behandling = opprettUnder18Behandling(fødselsdato = LocalDate.now().minusYears(18).minusDays(1))
+
+        behandling
+            .sjekkÅpentAvklaringsbehov(Definisjon.AVKLAR_UNDER18_SØKNAD)
+            .løsAvklaringsBehov(
+                AvklarUnder18SøknadLøsning(
+                    situasjon = Under18Søknadssituasjon.SØKER_FYLT_18,
+                    søkerVilFortsette = true
+                )
+            )
+
+        verifiserDokumentbehandlingOpprettet(behandling)
+        assertThat(hentAvklaringsbehov(behandling)).isEmpty()
+    }
+
+    @Test
+    fun `under18 - 18-årsdagen krever ny søknadsavklaring før sak opprettes`() {
+        val startDato = LocalDate.now()
+        val fødselsdato = startDato.minusYears(18).plusDays(7)
+        TestKlokke.dato = startDato
+        try {
+            val behandling = opprettUnder18Behandling(fødselsdato)
+
+            behandling
+                .sjekkÅpentAvklaringsbehov(Definisjon.AVKLAR_UNDER18_SAMTYKKE)
+                .løsAvklaringsBehov(AvklarUnder18SamtykkeLøsning(beggeForeldreSamtykket = false))
+                .verifiserErPåVent { assertThat(it).containsExactly(Definisjon.VENT_PA_UNDER18_SAMTYKKE) }
+                .sjekkÅpentAvklaringsbehov(Definisjon.AVKLAR_UNDER18_SAMTYKKE)
+
+            val vent = dataSource.transaction(readOnly = true) { connection ->
+                hentAvklaringsbehov(behandling.id, connection).hentVentepunkter().single()
+            }
+            assertThat(vent.frist()).isEqualTo(fødselsdato.plusYears(18))
+
+            settFristTilIdag(behandling.id, Definisjon.VENT_PA_UNDER18_SAMTYKKE)
+            TestKlokke.dato = fødselsdato.plusYears(18)
+            triggProsesserBehandling(behandling.journalpostId, behandling.id)
+
+            val samtykke = dataSource.transaction(readOnly = true) {
+                repositoryRegistry.provider(it).provide<Under18Repository>().hentAktivSamtykkevurdering(behandling.id)
+            }
+            assertThat(samtykke?.beggeForeldreSamtykket).isFalse()
+            hentBehandling(behandling.id)
+                .also { assertThat(it.aktivtSteg()).isEqualTo(StegType.AVKLAR_UNDER18) }
+                .verifiserIkkePåVent()
+                .sjekkÅpentAvklaringsbehov(Definisjon.AVKLAR_UNDER18_SØKNAD)
+                .løsAvklaringsBehov(
+                    AvklarUnder18SøknadLøsning(
+                        situasjon = Under18Søknadssituasjon.SØKER_FYLT_18,
+                        søkerVilFortsette = true,
+                    )
+                )
+
+            verifiserDokumentbehandlingOpprettet(behandling)
+        } finally {
+            TestKlokke.dato = LocalDate.now()
+        }
+    }
+
+    @Test
+    fun `under18 - manglende samtykke gir vent til 18-årsdagen og deretter ny samtykkeavklaring`() {
+        val fødselsdato = LocalDate.now().minusYears(18).plusWeeks(1)
+        val behandling = opprettUnder18Behandling(fødselsdato)
+
+        behandling
+            .sjekkÅpentAvklaringsbehov(Definisjon.AVKLAR_UNDER18_SAMTYKKE)
+            .løsAvklaringsBehov(AvklarUnder18SamtykkeLøsning(beggeForeldreSamtykket = false))
+            .verifiserErPåVent { assertThat(it).containsExactly(Definisjon.VENT_PA_UNDER18_SAMTYKKE) }
+            .sjekkÅpentAvklaringsbehov(Definisjon.AVKLAR_UNDER18_SAMTYKKE)
+
+        val vent = dataSource.transaction(readOnly = true) { connection ->
+            hentAvklaringsbehov(behandling.id, connection).hentVentepunkter().single()
+        }
+        assertThat(vent.frist()).isEqualTo(fødselsdato.plusYears(18))
+
+        settFristTilIdag(behandling.id, Definisjon.VENT_PA_UNDER18_SAMTYKKE)
+        triggProsesserBehandling(behandling.journalpostId, behandling.id)
+
+        hentBehandling(behandling.id)
+            .verifiserIkkePåVent()
+            .sjekkÅpentAvklaringsbehov(Definisjon.AVKLAR_UNDER18_SAMTYKKE)
+            .løsAvklaringsBehov(AvklarUnder18SamtykkeLøsning(beggeForeldreSamtykket = false))
+            .verifiserErPåVent { assertThat(it).containsExactly(Definisjon.VENT_PA_UNDER18_SAMTYKKE) }
+
+        triggProsesserBehandling(behandling.journalpostId, behandling.id)
+        val ventHistorikk = dataSource.transaction(readOnly = true) { connection ->
+            hentAvklaringsbehov(behandling.id, connection)
+                .hentBehovForDefinisjon(Definisjon.VENT_PA_UNDER18_SAMTYKKE)!!.historikk
+        }
+        assertThat(ventHistorikk.count { it.status == OPPRETTET })
+            .isEqualTo(2)
+
+        hentBehandling(behandling.id)
+            .sjekkÅpentAvklaringsbehov(Definisjon.AVKLAR_UNDER18_SAMTYKKE)
+            .løsAvklaringsBehov(AvklarUnder18SamtykkeLøsning(beggeForeldreSamtykket = true))
+            .verifiserIkkePåVent()
+
+        val avsluttetVentHistorikk = dataSource.transaction(readOnly = true) { connection ->
+            hentAvklaringsbehov(behandling.id, connection)
+                .hentBehovForDefinisjon(Definisjon.VENT_PA_UNDER18_SAMTYKKE)!!.historikk
+        }
+        assertThat(avsluttetVentHistorikk.map { it.status })
+            .containsExactly(OPPRETTET, AVSLUTTET, OPPRETTET, AVSLUTTET)
+        assertThat(avsluttetVentHistorikk.last().endretAv).isEqualTo(SYSTEMBRUKER.ident)
+
+        verifiserDokumentbehandlingOpprettet(behandling)
+    }
+
+    @Test
+    fun `under18 - saksbehandlers alderssvar endrer hvilken avklaring som kreves`() {
+        val behandling = opprettUnder18Behandling(LocalDate.now().minusYears(18).plusWeeks(1))
+
+        behandling.sjekkÅpentAvklaringsbehov(Definisjon.AVKLAR_UNDER18_SAMTYKKE)
+            .løsAvklaringsBehov(AvklarUnder18SøknadLøsning(fylt17ÅrOg9Måneder = false))
+            .sjekkÅpentAvklaringsbehov(Definisjon.AVKLAR_UNDER18_SØKNAD)
+        val avklaring = dataSource.transaction(readOnly = true) {
+            repositoryRegistry.provider(it).provide<Under18Repository>().hentSøknadsavklaring(behandling.id)
+        }
+        assertThat(avklaring?.fylt17ÅrOg9Måneder).isEqualTo(false)
+
+        hentBehandling(behandling.id)
+            .løsAvklaringsBehov(AvklarUnder18SøknadLøsning(fylt17ÅrOg9Måneder = true))
+            .sjekkÅpentAvklaringsbehov(Definisjon.AVKLAR_UNDER18_SAMTYKKE)
+            .løsAvklaringsBehov(AvklarUnder18SamtykkeLøsning(beggeForeldreSamtykket = true))
+        verifiserDokumentbehandlingOpprettet(behandling)
+    }
+
+    @Test
+    fun `under18 - lagrer samtykkereferansene men knytter bare søknaden til Kelvin-saken`() {
+        val behandling = opprettUnder18Behandling(LocalDate.now().minusYears(18).plusWeeks(1))
+        val søker = personForBehandling(behandling)
+        val samtykke = TestJournalposter.leggTil {
+            fnr = søker.aktivIdent().identifikator
+            dokumenter = listOf(vedlegg("Samtykke").copy(dokumentInfoId = DokumentInfoId("53001801")))
+        }.tilJournalpost()
+        val referanser = listOf(behandling.journalpostId, samtykke.journalpostId)
+        behandling.sjekkÅpentAvklaringsbehov(Definisjon.AVKLAR_UNDER18_SAMTYKKE)
+            .løsAvklaringsBehov(AvklarUnder18SamtykkeLøsning(true, referanser.map { it.referanse }))
+
+        verifiserDokumentbehandlingOpprettet(behandling)
+        val vurdering = dataSource.transaction(readOnly = true) {
+            repositoryRegistry.provider(it).provide<Under18Repository>().hentAktivSamtykkevurdering(behandling.id)
+        }
+        assertThat(vurdering?.samtykkeJournalpostIder).isEqualTo(referanser)
+        assertThat(TestJournalposter.hentTilknyttedeJournalposter(samtykke.hoveddokument.dokumentInfoId))
+            .extracting<String> { it.journalpostId }.containsExactly(samtykke.journalpostId.toString())
+    }
+
+    @Test
+    fun `under18 - ny journalpost på søkeren tar behandlingen av samtykkevent én gang`() {
+        val behandling = opprettUnder18Behandling(fødselsdato = LocalDate.now().minusYears(18).plusDays(7))
+
+        // Setter behandlingen på vent etter at saksbehandler har svart at samtykke ikke har kommet
+        behandling
+            .sjekkÅpentAvklaringsbehov(Definisjon.AVKLAR_UNDER18_SAMTYKKE)
+            .løsAvklaringsBehov(AvklarUnder18SamtykkeLøsning(beggeForeldreSamtykket = false))
+            .verifiserErPåVent { assertThat(it).containsExactly(Definisjon.VENT_PA_UNDER18_SAMTYKKE) }
+
+        val person = personForBehandling(behandling)
+
+        val nyJournalpostId = TestJournalposter.leggTil {
+            this.person = TestPersoner.hentPerson(person.identer().first().identifikator)
+            brukerType = BrukerIdType.AKTOERID
+        }.journalpostId()
+
+        // Ny journalpost
+        leggJournalpostPåKafka { journalpostId = nyJournalpostId.referanse }
+
+        // Er tatt av vent
+        hentBehandling(behandling.id)
+            .verifiserIkkePåVent()
+            .sjekkÅpentAvklaringsbehov(Definisjon.AVKLAR_UNDER18_SAMTYKKE)
+
+        prøv {
+            assertThat(alleBehandlingerForJournalpost(nyJournalpostId))
+                .extracting<TypeBehandling> { it.typeBehandling }
+                .contains(TypeBehandling.Fordeling)
+        }
+
+        hentBehandling(behandling.id)
+            .løsAvklaringsBehov(AvklarUnder18SamtykkeLøsning(beggeForeldreSamtykket = false))
+            .verifiserErPåVent { assertThat(it).containsExactly(Definisjon.VENT_PA_UNDER18_SAMTYKKE) }
+        dataSource.transaction { connection ->
+            FlytJobbRepository(connection).leggTil(
+                JobbInput(ProsesserBehandlingJobbUtfører)
+                    .forBehandling(
+                        sakID = behandling.journalpostId.referanse,
+                        behandlingId = behandling.id.id
+                    )
+                    .medCallId()
+            )
+        }
+        util.ventPåSvar(behandling.journalpostId.referanse, behandling.id.id)
+
+        hentBehandling(behandling.id)
+            .verifiserErPåVent { assertThat(it).containsExactly(Definisjon.VENT_PA_UNDER18_SAMTYKKE) }
     }
 
     @Test
@@ -284,8 +588,10 @@ class Flyttest : WithDependencies {
 
         triggFordelingJobb(journalpostID)
 
-        val behandlinger = alleBehandlingerForJournalpost(journalpostID)
-        assertThat(behandlinger).isNotEmpty
+        prøv {
+            val behandlinger = alleBehandlingerForJournalpost(journalpostID)
+            assertThat(behandlinger).isNotEmpty
+        }
     }
 
     @Test
@@ -302,13 +608,13 @@ class Flyttest : WithDependencies {
         val behandlingId = opprettJournalføringsBehandling(journalpostId)
         triggProsesserBehandling(journalpostId, behandlingId)
 
-        val behandlinger = alleBehandlingerForJournalpost(journalpostId)
-
-        assertThat(behandlinger).hasSize(1)
-        assertThat(
-            behandlinger.filter { it.typeBehandling == TypeBehandling.Journalføring && it.status() == Status.AVSLUTTET }).hasSize(
-            1
-        )
+        prøv {
+            val behandlinger = alleBehandlingerForJournalpost(journalpostId)
+            assertThat(behandlinger).hasSize(1)
+            assertThat(
+                behandlinger.filter { it.typeBehandling == TypeBehandling.Journalføring && it.status() == Status.AVSLUTTET }
+            ).hasSize(1)
+        }
     }
 
     @Test
@@ -326,11 +632,13 @@ class Flyttest : WithDependencies {
 
         triggProsesserBehandling(journalpostId, behandlingId)
 
-        val behandlinger = alleBehandlingerForJournalpost(journalpostId)
-        assertThat(behandlinger).hasSize(1)
-            .allSatisfy {
-                assertThat(it.status()).isEqualTo(Status.AVSLUTTET)
-            }
+        prøv {
+            val behandlinger = alleBehandlingerForJournalpost(journalpostId)
+            assertThat(behandlinger).hasSize(1)
+                .allSatisfy {
+                    assertThat(it.status()).isEqualTo(Status.AVSLUTTET)
+                }
+        }
     }
 
     @Test
@@ -349,14 +657,15 @@ class Flyttest : WithDependencies {
 
         util.ventPåSvar()
 
-        val behandlinger = alleBehandlingerForJournalpost(journalpostId)
-        assertThat(behandlinger).hasSize(2)
-            .filteredOn {
-                it.typeBehandling == TypeBehandling.Journalføring
+        val behandlinger = prøv {
+            alleBehandlingerForJournalpost(journalpostId).also {
+                assertThat(it).hasSize(2)
+                    .filteredOn { behandling -> behandling.typeBehandling == TypeBehandling.Journalføring }
+                    .allSatisfy { behandling ->
+                        assertThat(behandling.status()).isEqualTo(Status.UTREDES)
+                    }
             }
-            .allSatisfy {
-                assertThat(it.status()).isEqualTo(Status.UTREDES)
-            }
+        }
 
         val journalføringsbehandling =
             behandlinger.single { it.typeBehandling == TypeBehandling.Journalføring }
@@ -371,7 +680,12 @@ class Flyttest : WithDependencies {
             .sjekkÅpentAvklaringsbehov(null)
 
         val dokumentHåndteringBehandling =
-            alleBehandlingerForJournalpost(journalpostId).single { it.typeBehandling == TypeBehandling.DokumentHåndtering }
+            prøv {
+                alleBehandlingerForJournalpost(journalpostId)
+                    .filter { it.typeBehandling == TypeBehandling.DokumentHåndtering }
+                    .also { assertThat(it).hasSize(1) }
+                    .single()
+            }
                 .sjekkÅpentAvklaringsbehov(Definisjon.DIGITALISER_DOKUMENT)
                 .løsAvklaringsBehov(
                     DigitaliserDokumentLøsning(
@@ -388,7 +702,9 @@ class Flyttest : WithDependencies {
                     )
                 )
 
-        assertThat(dokumentHåndteringBehandling.status()).isEqualTo(Status.AVSLUTTET)
+        prøv {
+            assertThat(hentBehandling(dokumentHåndteringBehandling.id).status()).isEqualTo(Status.AVSLUTTET)
+        }
 
     }
 
@@ -406,18 +722,16 @@ class Flyttest : WithDependencies {
 
         triggProsesserBehandling(journalpostId, behandlingId)
 
-        val behandlinger = prøv {
-            alleBehandlingerForJournalpost(journalpostId)
-                .also { require(it.size == 2) }
-        }!!
-        assertThat(
-            behandlinger.filter { it.typeBehandling == TypeBehandling.Journalføring && it.status() == Status.AVSLUTTET }).hasSize(
-            1
-        )
-        assertThat(
-            behandlinger.filter { it.typeBehandling == TypeBehandling.DokumentHåndtering && it.status() == Status.AVSLUTTET }).hasSize(
-            1
-        )
+        prøv {
+            val behandlinger = alleBehandlingerForJournalpost(journalpostId)
+            assertThat(behandlinger).hasSize(2)
+            assertThat(
+                behandlinger.filter { it.typeBehandling == TypeBehandling.Journalføring && it.status() == Status.AVSLUTTET }
+            ).hasSize(1)
+            assertThat(
+                behandlinger.filter { it.typeBehandling == TypeBehandling.DokumentHåndtering && it.status() == Status.AVSLUTTET }
+            ).hasSize(1)
+        }
     }
 
     @Test
@@ -436,8 +750,10 @@ class Flyttest : WithDependencies {
 
         triggProsesserBehandling(journalpostId, behandlingId)
 
-        val behandling = hentBehandling(behandlingId)
-        assertThat(behandling.status()).isEqualTo(Status.AVSLUTTET)
+        prøv {
+            val behandling = hentBehandling(behandlingId)
+            assertThat(behandling.status()).isEqualTo(Status.AVSLUTTET)
+        }
 
         val jobber: List<String> = dataSource.transaction { connection ->
             connection.queryList("""SELECT * FROM behandling WHERE type = 'DokumentHåndtering'""") {
@@ -455,9 +771,10 @@ class Flyttest : WithDependencies {
         val behandlingId = opprettJournalføringsBehandling(journalpostId)
         triggProsesserBehandling(journalpostId, behandlingId)
         prøv {
-            alleBehandlingerForJournalpost(journalpostId)
-                .also { b -> require(b.isNotEmpty() && b.all { it.status() == Status.AVSLUTTET }) }
-        }!!
+            val behandlinger = alleBehandlingerForJournalpost(journalpostId)
+            assertThat(behandlinger).isNotEmpty
+                .allSatisfy { assertThat(it.status()).isEqualTo(Status.AVSLUTTET) }
+        }
     }
 
 
@@ -503,8 +820,8 @@ class Flyttest : WithDependencies {
         leggJournalpostPåKafka { this.journalpostId = journalpostId.referanse }
 
         val behandlinger = prøv {
-            alleBehandlingerForJournalpost(journalpostId).also { require(it.size > 1) }
-        }!!
+            alleBehandlingerForJournalpost(journalpostId).also { assertThat(it).hasSizeGreaterThan(1) }
+        }
 
         val nyBehandling = behandlinger.first { it.typeBehandling == TypeBehandling.Journalføring }
         val behandlingId = nyBehandling.id
@@ -512,11 +829,14 @@ class Flyttest : WithDependencies {
         triggProsesserBehandling(journalpostId, behandlingId)
 
         val behandling = hentBehandling(behandlingId)
+            .sjekkÅpentAvklaringsbehov(Definisjon.AVKLAR_TEMA)
             .løsAvklaringsBehov(AvklarTemaLøsning(skalTilAap = true))
             .løsAvklaringsBehov(AvklarSaksnummerLøsning(saksnummer = "23452345"))
             .sjekkÅpentAvklaringsbehov(null)
 
-        assertThat(behandling.status()).isEqualTo(Status.AVSLUTTET)
+        prøv {
+            assertThat(hentBehandling(behandling.id).status()).isEqualTo(Status.AVSLUTTET)
+        }
     }
 
     @Test
@@ -526,10 +846,9 @@ class Flyttest : WithDependencies {
         leggJournalpostPåKafka { this.journalpostId = journalpostId.referanse }
 
         val behandlinger = prøv {
-            alleBehandlingerForJournalpost(journalpostId).also { require(it.size > 1) }
-        }!!
+            alleBehandlingerForJournalpost(journalpostId).also { assertThat(it).hasSize(2) }
+        }
 
-        assertThat(behandlinger).hasSize(2)
         var behandling = behandlinger.first { it.typeBehandling == TypeBehandling.Journalføring }
         val behandlingId = behandling.id
 
@@ -540,14 +859,14 @@ class Flyttest : WithDependencies {
             .løsAvklaringsBehov(AvklarTemaLøsning(skalTilAap = true))
             .løsAvklaringsBehov(AvklarSaksnummerLøsning(saksnummer = "123"))
 
-        assertThat(behandling.status()).isEqualTo(Status.AVSLUTTET)
+        prøv {
+            assertThat(hentBehandling(behandling.id).status()).isEqualTo(Status.AVSLUTTET)
+        }
         util.ventPåSvar(journalpostId.referanse)
 
         val behandlinger2 = prøv {
-            alleBehandlingerForJournalpost(journalpostId).also { require(it.size > 2) }
-        }!!
-
-        assertThat(behandlinger2).hasSize(3)
+            alleBehandlingerForJournalpost(journalpostId).also { assertThat(it).hasSize(3) }
+        }
 
         var behandling2 = behandlinger2.first { it.typeBehandling == TypeBehandling.DokumentHåndtering }
         val behandling2Id = behandling2.id
@@ -570,7 +889,9 @@ class Flyttest : WithDependencies {
         )
 
         sjekkÅpentAvklaringsbehov(behandling2Id, null)
-        assertThat(behandling2.status()).isEqualTo(Status.AVSLUTTET)
+        prøv {
+            assertThat(hentBehandling(behandling2.id).status()).isEqualTo(Status.AVSLUTTET)
+        }
     }
 
     @Test
@@ -581,7 +902,7 @@ class Flyttest : WithDependencies {
 
         val behandlinger = prøv {
             alleBehandlingerForJournalpost(journalpostId).also { require(it.size > 1) }
-        }!!
+        }
 
         val behandling = behandlinger.first { it.typeBehandling == TypeBehandling.Journalføring }
         val behandlingId = behandling.id
@@ -597,7 +918,7 @@ class Flyttest : WithDependencies {
 
         val behandlinger2 = prøv {
             alleBehandlingerForJournalpost(journalpostId).also { require(it.size > 2) }
-        }!!
+        }
 
         var behandling2 = behandlinger2.first { it.typeBehandling == TypeBehandling.DokumentHåndtering }
         val behandling2Id = behandling2.id
@@ -634,7 +955,7 @@ class Flyttest : WithDependencies {
 
         val behandlinger = prøv {
             alleBehandlingerForJournalpost(journalpostId).also { require(it.size > 1) }
-        }!!
+        }
 
         val behandling = behandlinger.first { it.typeBehandling == TypeBehandling.Journalføring }
         val behandlingId = behandling.id
@@ -650,7 +971,7 @@ class Flyttest : WithDependencies {
 
         val behandlinger2 = prøv {
             alleBehandlingerForJournalpost(journalpostId).also { require(it.size > 2) }
-        }!!
+        }
 
         val behandling2 = behandlinger2.first { it.typeBehandling == TypeBehandling.DokumentHåndtering }
         val behandling2Id = behandling2.id
@@ -663,8 +984,10 @@ class Flyttest : WithDependencies {
             JournalpostRepositoryImpl(connection).lagre(oppdatert)
         }
         triggProsesserBehandling(journalpostId, behandling2.id)
-        val behandling2Oppdatert = hentBehandling(behandling2.id)
-        assertThat(behandling2Oppdatert.status()).isEqualTo(Status.AVSLUTTET)
+        prøv {
+            val behandling2Oppdatert = hentBehandling(behandling2.id)
+            assertThat(behandling2Oppdatert.status()).isEqualTo(Status.AVSLUTTET)
+        }
     }
 
     @Test
@@ -677,11 +1000,12 @@ class Flyttest : WithDependencies {
 
         val behandling = prøv {
             alleBehandlingerForJournalpost(journalpostId)
-                .find { it.typeBehandling == TypeBehandling.Journalføring }
-        }!!
+                .filter { it.typeBehandling == TypeBehandling.Journalføring }
+                .also { assertThat(it).hasSize(1) }
+                .single()
+                .also { assertThat(it.status()).isEqualTo(Status.UTREDES) }
+        }
 
-        assertNotNull(behandling)
-        assertThat(behandling.status()).isEqualTo(Status.UTREDES)
         assertThat(behandling.journalpostId).isEqualTo(journalpostId)
 
         // AvklarFordelingSteg skal oppdatere eksisterende rad, ikke opprette en ny
@@ -711,14 +1035,16 @@ class Flyttest : WithDependencies {
 
         triggProsesserBehandling(journalpostId, behandlingId)
 
-        val vurdering = dataSource.transaction(readOnly = true) { connection ->
-            repositoryRegistry.provider(connection).provide<AvklarFordelingRepository>()
-                .hentVurderingHvisEksisterer(behandlingId)
+        prøv {
+            val vurdering = dataSource.transaction(readOnly = true) { connection ->
+                repositoryRegistry.provider(connection).provide<AvklarFordelingRepository>()
+                    .hentVurderingHvisEksisterer(behandlingId)
+            }
+            assertThat(vurdering?.system).isEqualTo(AapSystem.IGNORERT)
+            assertThat(hentBehandling(behandlingId).status()).isEqualTo(Status.AVSLUTTET)
+            assertThat(alleBehandlingerForJournalpost(journalpostId).map { it.typeBehandling })
+                .containsExactly(TypeBehandling.Fordeling)
         }
-        assertThat(vurdering?.system).isEqualTo(AapSystem.IGNORERT)
-        assertThat(hentBehandling(behandlingId).status()).isEqualTo(Status.AVSLUTTET)
-        assertThat(alleBehandlingerForJournalpost(journalpostId).map { it.typeBehandling })
-            .containsExactly(TypeBehandling.Fordeling)
     }
 
     @Test
@@ -729,22 +1055,27 @@ class Flyttest : WithDependencies {
         triggProsesserBehandling(journalpostId, behandlingId)
 
         hentBehandling(behandlingId)
+            .sjekkÅpentAvklaringsbehov(Definisjon.AVKLAR_TEMA)
             .løsAvklaringsBehov(AvklarTemaLøsning(skalTilAap = true))
             .løsAvklaringsBehov(AvklarSaksnummerLøsning(saksnummer = "23452345"))
 
         var behandling = prøv {
             alleBehandlingerForJournalpost(journalpostId)
-                .find { it.typeBehandling == TypeBehandling.DokumentHåndtering }
-        }!!
-
-        assertThat(behandling.status()).isEqualTo(Status.UTREDES)
-
-        val alleAvklaringsbehov = dataSource.transaction(readOnly = true) { connection ->
-            hentAvklaringsbehov(behandling.id, connection).alle()
+                .filter { it.typeBehandling == TypeBehandling.DokumentHåndtering }
+                .also { assertThat(it).hasSize(1) }
+                .single()
+                .also { assertThat(it.status()).isEqualTo(Status.UTREDES) }
         }
-        assertThat(alleAvklaringsbehov)
-            .extracting(Avklaringsbehov::erÅpent, Avklaringsbehov::definisjon)
-            .containsExactly(tuple(true, Definisjon.DIGITALISER_DOKUMENT))
+
+        prøv {
+            val alleAvklaringsbehov = dataSource.transaction(readOnly = true) { connection ->
+                hentAvklaringsbehov(behandling.id, connection).alle()
+            }
+            assertThat(alleAvklaringsbehov)
+                .extracting(Avklaringsbehov::erÅpent, Avklaringsbehov::definisjon)
+                .containsExactly(tuple(true, Definisjon.DIGITALISER_DOKUMENT))
+        }
+        behandling = hentBehandling(behandling.id)
 
         hendelsesMottak.håndtere(
             behandling.id, BehandlingSattPåVent(
@@ -794,8 +1125,9 @@ class Flyttest : WithDependencies {
 
         triggProsesserBehandling(journalpostId, behandlingId)
 
-        val behandling = hentBehandling(behandlingId)
-        assertThat(behandling.status()).isEqualTo(Status.AVSLUTTET)
+        prøv {
+            assertThat(hentBehandling(behandlingId).status()).isEqualTo(Status.AVSLUTTET)
+        }
 
         val jobber: List<String> = dataSource.transaction {
             it.queryList("""SELECT * FROM behandling WHERE type = 'DokumentHåndtering'""") {
@@ -811,11 +1143,12 @@ class Flyttest : WithDependencies {
         val behandlingId = opprettJournalføringsBehandling(journalpostId)
         triggProsesserBehandling(journalpostId, behandlingId)
 
-        val behandlinger = alleBehandlingerForJournalpost(journalpostId)
-        assertThat(
-            behandlinger.filter { it.typeBehandling == TypeBehandling.Journalføring && it.status() == Status.AVSLUTTET }).hasSize(
-            1
-        )
+        prøv {
+            val behandlinger = alleBehandlingerForJournalpost(journalpostId)
+            assertThat(
+                behandlinger.filter { it.typeBehandling == TypeBehandling.Journalføring && it.status() == Status.AVSLUTTET }
+            ).hasSize(1)
+        }
 
     }
 
@@ -827,14 +1160,13 @@ class Flyttest : WithDependencies {
 
         triggProsesserBehandling(journalpostId, behandlingId)
 
-        val behandlinger = prøv {
-            alleBehandlingerForJournalpost(journalpostId).also { require(it.size == 1)}
-        }!!
-
-        assertThat(
-            behandlinger.filter { it.typeBehandling == TypeBehandling.Journalføring && it.status() == Status.AVSLUTTET }).hasSize(
-            1
-        )
+        prøv {
+            val behandlinger = alleBehandlingerForJournalpost(journalpostId)
+            assertThat(behandlinger).hasSize(1)
+            assertThat(
+                behandlinger.filter { it.typeBehandling == TypeBehandling.Journalføring && it.status() == Status.AVSLUTTET }
+            ).hasSize(1)
+        }
     }
 
     @Test
@@ -847,10 +1179,8 @@ class Flyttest : WithDependencies {
         }
 
         val behandlinger = prøv {
-            alleBehandlingerForJournalpost(journalpostId).also { require(it.size > 1) }
-        }!!
-
-        assertThat(behandlinger).hasSize(2)
+            alleBehandlingerForJournalpost(journalpostId).also { assertThat(it).hasSize(2) }
+        }
         var behandling = behandlinger.first { it.typeBehandling == TypeBehandling.Journalføring }
         val behandlingId = behandling.id
 
@@ -881,7 +1211,9 @@ class Flyttest : WithDependencies {
             )
             .sjekkÅpentAvklaringsbehov(null)
             .apply {
-                assertThat(this.status()).isEqualTo(Status.AVSLUTTET)
+                prøv {
+                    assertThat(hentBehandling(this.id).status()).isEqualTo(Status.AVSLUTTET)
+                }
             }
     }
 
@@ -895,10 +1227,8 @@ class Flyttest : WithDependencies {
         }
 
         val behandlinger = prøv {
-            alleBehandlingerForJournalpost(journalpostId).also { require(it.size > 1) }
-        }!!
-
-        assertThat(behandlinger).hasSize(2)
+            alleBehandlingerForJournalpost(journalpostId).also { assertThat(it).hasSize(2) }
+        }
         var behandling = behandlinger.first { it.typeBehandling == TypeBehandling.Journalføring }
         val behandlingId = behandling.id
 
@@ -933,7 +1263,9 @@ class Flyttest : WithDependencies {
             )
             .sjekkÅpentAvklaringsbehov(null)
             .apply {
-                assertThat(this.status()).isEqualTo(Status.AVSLUTTET)
+                prøv {
+                    assertThat(hentBehandling(this.id).status()).isEqualTo(Status.AVSLUTTET)
+                }
             }
     }
 
@@ -944,16 +1276,21 @@ class Flyttest : WithDependencies {
         try {
             val journalpostId = TestJournalposter.leggTil { brevkode = Brevkoder.ANNEN }.journalpostId()
             leggJournalpostPåKafka { this.journalpostId = journalpostId.referanse }
-            val behandling = requireNotNull(prøv {
+            val behandling = prøv {
                 alleBehandlingerForJournalpost(journalpostId)
-                    .first { it.typeBehandling == TypeBehandling.Journalføring }
-            })
+                    .filter { it.typeBehandling == TypeBehandling.Journalføring }
+                    .also { assertThat(it).hasSize(1) }
+                    .single()
+            }
             util.ventPåSvar(journalpostId.referanse, behandling.id.id)
             val avsluttet = hentBehandling(behandling.id)
+                .sjekkÅpentAvklaringsbehov(Definisjon.AVKLAR_TEMA)
                 .løsAvklaringsBehov(AvklarTemaLøsning(skalTilAap = false, tema = Tema.BAR))
                 .sjekkÅpentAvklaringsbehov(null)
                 .verifiserIkkePåVent()
-            assertThat(avsluttet.status()).isEqualTo(Status.AVSLUTTET)
+            prøv {
+                assertThat(hentBehandling(avsluttet.id).status()).isEqualTo(Status.AVSLUTTET)
+            }
             assertThat(dataSource.transaction {
                 repositoryRegistry.provider(it).provide<AvklarTemaRepository>().hentTemaAvklaring(behandling.id)?.tema
             }).isEqualTo(Tema.BAR)
@@ -966,13 +1303,17 @@ class Flyttest : WithDependencies {
                     temaNytt = "AAP"
                 }
             }
-            val nyBehandling = requireNotNull(prøv {
+            val nyBehandling = prøv {
                 alleBehandlingerForJournalpost(journalpostId)
-                    .first { it.typeBehandling == TypeBehandling.Journalføring && it.id != behandling.id }
-            })
+                    .filter { it.typeBehandling == TypeBehandling.Journalføring && it.id != behandling.id }
+                    .also { assertThat(it).hasSize(1) }
+                    .single()
+            }
             util.ventPåSvar(journalpostId.referanse, nyBehandling.id.id)
             hentBehandling(nyBehandling.id).sjekkÅpentAvklaringsbehov(Definisjon.AVKLAR_TEMA)
-            assertThat(alleBehandlingerForJournalpost(journalpostId)).hasSize(3)
+            prøv {
+                assertThat(alleBehandlingerForJournalpost(journalpostId)).hasSize(3)
+            }
         } finally {
             TemaFlytUnleash.velgTema = false
         }
@@ -985,65 +1326,78 @@ class Flyttest : WithDependencies {
         try {
             val journalpostId = TestJournalposter.leggTil { brevkode = Brevkoder.ANNEN }.journalpostId()
             leggJournalpostPåKafka { this.journalpostId = journalpostId.referanse }
-            val behandling = requireNotNull(prøv {
+            val behandling = prøv {
                 alleBehandlingerForJournalpost(journalpostId)
-                    .first { it.typeBehandling == TypeBehandling.Journalføring }
-            })
+                    .filter { it.typeBehandling == TypeBehandling.Journalføring }
+                    .also { assertThat(it).hasSize(1) }
+                    .single()
+            }
             util.ventPåSvar(journalpostId.referanse, behandling.id.id)
             val avsluttet = hentBehandling(behandling.id)
+                .sjekkÅpentAvklaringsbehov(Definisjon.AVKLAR_TEMA)
                 .løsAvklaringsBehov(AvklarTemaLøsning(skalTilAap = false, tema = tema))
                 .sjekkÅpentAvklaringsbehov(null)
                 .verifiserIkkePåVent()
-            assertThat(avsluttet.status()).isEqualTo(Status.AVSLUTTET)
+            prøv {
+                assertThat(hentBehandling(avsluttet.id).status()).isEqualTo(Status.AVSLUTTET)
+            }
         } finally {
             TemaFlytUnleash.velgTema = false
         }
     }
 
-    private fun <R> prøv(maksSekunder: Long = 10, block: () -> R): R? {
-        val start = System.currentTimeMillis()
-        while (System.currentTimeMillis() - start < maksSekunder * 1000) {
+    private fun <R> prøv(maksSekunder: Long = 10, block: () -> R): R {
+        val start = System.nanoTime()
+        while (true) {
             try {
                 return block()
-            } catch (_: Throwable) {
-                sleep(100)
+            } catch (feil: AssertionError) {
+                if (System.nanoTime() - start >= maksSekunder * 1_000_000_000) {
+                    throw feil
+                }
             }
+            sleep(100)
         }
-        return null
     }
 
     private fun sjekkÅpentAvklaringsbehov(behandlingId: BehandlingId, behov: Definisjon?) {
-        val åpneBehov = dataSource.transaction { connection ->
-            hentAvklaringsbehov(behandlingId, connection).åpne()
-        }
+        prøv {
+            val åpneBehov = dataSource.transaction { connection ->
+                hentAvklaringsbehov(behandlingId, connection).åpne()
+            }
 
-        if (behov == null) {
-            assertThat(åpneBehov).isEmpty()
-        } else {
-            assertThat(åpneBehov).extracting<Definisjon> { it.definisjon }.contains(behov)
+            if (behov == null) {
+                assertThat(åpneBehov).isEmpty()
+            } else {
+                assertThat(åpneBehov).extracting<Definisjon> { it.definisjon }.contains(behov)
+            }
         }
     }
 
     private fun Behandling.sjekkÅpentAvklaringsbehov(behov: Definisjon?): Behandling {
         sjekkÅpentAvklaringsbehov(this.id, behov)
-        return this
+        return hentBehandling(this.id)
     }
 
     fun Behandling.verifiserErPåVent(definisjon: (List<Definisjon>) -> Unit = {}): Behandling {
-        val åpneVenteBehov = dataSource.transaction { connection ->
-            hentAvklaringsbehov(this.id, connection).hentVentepunkter()
+        prøv {
+            val åpneVenteBehov = dataSource.transaction { connection ->
+                hentAvklaringsbehov(this.id, connection).hentVentepunkter()
+            }
+            assertThat(åpneVenteBehov).isNotEmpty()
+            definisjon(åpneVenteBehov.map(Avklaringsbehov::definisjon))
         }
-        assertThat(åpneVenteBehov).isNotEmpty()
-        definisjon(åpneVenteBehov.map(Avklaringsbehov::definisjon))
-        return this
+        return hentBehandling(this.id)
     }
 
     fun Behandling.verifiserIkkePåVent(): Behandling {
-        val åpneVenteBehov = dataSource.transaction { connection ->
-            hentAvklaringsbehov(this.id, connection).hentVentepunkter()
+        prøv {
+            val åpneVenteBehov = dataSource.transaction { connection ->
+                hentAvklaringsbehov(this.id, connection).hentVentepunkter()
+            }
+            assertThat(åpneVenteBehov).isEmpty()
         }
-        assertThat(åpneVenteBehov).isEmpty()
-        return this
+        return hentBehandling(this.id)
     }
 
     private fun alleBehandlingerForJournalpost(journalpostId: JournalpostId): List<Behandling> =
@@ -1122,10 +1476,74 @@ class Flyttest : WithDependencies {
         }
     }
 
+    private fun opprettUnder18Behandling(
+        fødselsdato: LocalDate,
+        journalpostStatus: Journalstatus = Journalstatus.JOURNALFOERT,
+    ): Behandling {
+        val person = TestPersoner.leggTil(TestPerson(fødselsdato = Fødselsdato(fødselsdato)))
+        val journalpostId = TestJournalposter.leggTil {
+            this.person = person
+            papirsøknad()
+            fagsak = JournalpostSak(Sakstype.GENERELL_SAK, fagsaksystem = null)
+            status = journalpostStatus
+        }.journalpostId()
+        val behandlingId = dataSource.transaction { connection ->
+            val repositories = repositoryRegistry.provider(connection)
+            val behandlingId =
+                repositories.provide<BehandlingRepository>().opprettBehandling(journalpostId, TypeBehandling.Under18)
+            val personId = repositories.provide<PersonRepository>().finnEllerOpprett(person.identer.toList()).id
+            repositories.provide<Under18Repository>()
+                .lagreSøknadsgrunnlag(behandlingId, Under18Søknadsgrunnlag(personId, setOf(journalpostId)))
+            behandlingId
+        }
+        triggProsesserBehandling(journalpostId, behandlingId)
+        return hentBehandling(behandlingId)
+    }
+
+    private fun verifiserDokumentbehandlingOpprettet(behandling: Behandling) {
+        prøv { assertThat(hentBehandling(behandling.id).status()).isEqualTo(Status.AVSLUTTET) }
+        val dokumentbehandling = dokumentbehandlingerForSøknad(behandling.journalpostId).single()
+        assertThat(dokumentbehandling.journalpostId).isNotEqualTo(behandling.journalpostId)
+        util.ventPåSvar(dokumentbehandling.journalpostId.referanse, dokumentbehandling.id.id)
+        dokumentbehandling.sjekkÅpentAvklaringsbehov(Definisjon.DIGITALISER_DOKUMENT)
+    }
+
+    private fun dokumentbehandlingerForSøknad(journalpostId: JournalpostId): List<Behandling> {
+        val søknad = checkNotNull(TestJournalposter.hentJournalpost(journalpostId.referanse)).tilJournalpost()
+        return TestJournalposter.hentTilknyttedeJournalposter(søknad.hoveddokument.dokumentInfoId)
+            .flatMap { alleBehandlingerForJournalpost(JournalpostId(it.journalpostId.toLong())) }
+            .filter { it.typeBehandling == TypeBehandling.DokumentHåndtering }
+    }
+
+    private fun personForBehandling(behandling: Behandling): Person =
+        dataSource.transaction(readOnly = true) { connection ->
+            repositoryRegistry.provider(connection).provide<JournalpostRepository>()
+                .hentHvisEksisterer(behandling.journalpostId)!!.person
+        }
+
+    private fun settFristTilIdag(behandlingId: BehandlingId, definisjon: Definisjon) {
+        dataSource.transaction { connection ->
+            connection.execute(
+                """
+                UPDATE AVKLARINGSBEHOV_ENDRING
+                SET frist = CURRENT_DATE
+                WHERE frist IS NOT NULL
+                    AND avklaringsbehov_id IN (
+                        SELECT id FROM AVKLARINGSBEHOV WHERE behandling_id = ? AND definisjon = ?
+                    )
+                """.trimIndent()
+            ) {
+                setParams {
+                    setLong(1, behandlingId.id)
+                    setString(2, definisjon.kode.name)
+                }
+            }
+        }
+    }
+
     private fun Behandling.løsAvklaringsBehov(
         avklaringsBehovLøsning: AvklaringsbehovLøsning,
-        bruker: Bruker = Bruker("SAKSBEHANDLER"),
-        ingenEndringIGruppe: Boolean = false
+        bruker: Bruker = Bruker("SAKSBEHANDLER")
     ): Behandling {
         dataSource.transaction {
             AvklaringsbehovHendelseHåndterer(
@@ -1136,8 +1554,7 @@ class Flyttest : WithDependencies {
                 this.id, LøsAvklaringsbehovBehandlingHendelse(
                     løsning = avklaringsBehovLøsning,
                     behandlingVersjon = this.versjon,
-                    bruker = bruker,
-                    ingenEndringIGruppe = ingenEndringIGruppe
+                    bruker = bruker
                 )
             )
         }

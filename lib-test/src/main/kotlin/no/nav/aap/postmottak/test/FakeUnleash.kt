@@ -15,6 +15,7 @@ object FakeUnleash : UnleashGateway {
             PostmottakFeature.AutomatiskJournalforingSoknadUtland -> true
             PostmottakFeature.PostmottakVelgTema -> false
             PostmottakFeature.KantTilKantV1 -> false
+            PostmottakFeature.Under18 -> true
         }
     }
 
@@ -23,10 +24,7 @@ object FakeUnleash : UnleashGateway {
 
         return when (featureToggle) {
             PostmottakFeature.DummyFeature -> isRolledOutFor(userId)
-            PostmottakFeature.AutomatiskKlageJournalforing -> true
-            PostmottakFeature.AutomatiskJournalforingSoknadUtland -> true
-            PostmottakFeature.PostmottakVelgTema -> false
-            PostmottakFeature.KantTilKantV1 -> false
+            else -> isEnabled(featureToggle)
         }
 
     }

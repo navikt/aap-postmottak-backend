@@ -21,7 +21,9 @@ class ArenaService(gatewayProvider: GatewayProvider) {
     private val logger = LoggerFactory.getLogger(javaClass)
 
     companion object {
-        private val periodeFørMaksdato = Period.ofWeeks(26)
+        // Midlertidig satt til 12 uker for MVP kant-til-kant, slik at søknader med mellom 12 og 26 uker
+        // til maksdato sendes til Arena som normalt. Skal endres tilbake til 26 uker i del 2 av MVP kant-til-kant.
+        private val periodeFørMaksdato = Period.ofWeeks(12)
         private val toleranseForLikeDatoer = 5.days
     }
 
@@ -41,16 +43,25 @@ class ArenaService(gatewayProvider: GatewayProvider) {
         fun skalTilKelvin() = this is HarOppbruktRettighet
 
         sealed class HarOppbruktRettighet private constructor() : OppbruktRettighetResultat() {
+            // Personen har fått forlengelse, og den er brukt helt opp
             data object HarBruktOppForlengelsen : HarOppbruktRettighet()
+
+            // Personen har brukt opp ordinær kvote, men har ikke fått forlengelse
             data object VedtattAtIkkeForlenges : HarOppbruktRettighet()
         }
 
         sealed class HarIkkeOppbruktRettighet private constructor() : OppbruktRettighetResultat() {
+            // Søknaden er ikke kant-i-kant med vedtakene i Arena
             data object IkkeRelevantSøknad : HarIkkeOppbruktRettighet()
+
+            // Søknaden er vedtatt forlenget, men ikke brukt opp
             data object VedtattForlenget : HarIkkeOppbruktRettighet()
         }
     }
 
+    /*   Vurderer om søker har oppbrukt rettighet til AAP, basert på siste vedtak i Arena.
+        Returnerer et resultat som viser om historikken gjør søknaden relevant for behandling eller ikke.
+     */
     suspend fun harOppbruktRettighet(
         søker: Person, mottattDato: LocalDate, journalpostId: Long
     ): OppbruktRettighetResultat {
@@ -58,11 +69,11 @@ class ArenaService(gatewayProvider: GatewayProvider) {
         val sisteSak = historikk.sisteSakOgVedtak
         if (sisteSak == null || !sisteSak.erUnderArbeidsAvklaring() && !sisteSak.erUnderArbeidsUtprøving()) {
             // Søker har ingen løpende eller avsluttet AAP-vedtak i aktivitetsfase UA eller AU
-            logger.info("Journalpost $journalpostId har ingen aktuell sak i Arena, vurderer som ikke relevant")
+            logger.info("Søkeren i journalpost $journalpostId har ingen aktuell sak i Arena, vurderer som ikke relevant")
             return IkkeRelevantSøknad
         } else if (harVedtakIArenaSomStarterIFremtiden(sisteSak, mottattDato)) {
             // Søker har allerede fått innvilget AAP i Arena for fremtidig periode
-            logger.info("Journalpost $journalpostId har allerede innvilget AAP i Arena for fremtidig periode, vurderer som ikke relevant")
+            logger.info("Søkeren i journalpost $journalpostId har allerede innvilget AAP i Arena for fremtidig periode, vurderer som ikke relevant")
             return IkkeRelevantSøknad
         }
 
@@ -72,29 +83,36 @@ class ArenaService(gatewayProvider: GatewayProvider) {
         val skalIkkeForlenges = sisteSak.unntaksvilkaarIkkeOppfylt()
         val erAlleredeForlenget = sisteSak.unntaksvilkaarOppfylt()
 
+        // Midlertidig MVP-avgrensning for kant-til-kant. Denne filtrerer bort en del saker som kunne gått til Kelvin.
+        val erIkkeAktuellKantTilKantForMVP = !erAktuellKantTilKantForMVP(sisteSak, mottattDato)
+
+
         val harKunOppbrukt = when {
             // Bruker har valgt å sende en ny søknad om AAP og ..
             maksdatoErIkkeInnenRimeligTid -> IkkeRelevantSøknad // har søkt for tidlig
-            tilDatoErIkkeLikOrdinærMaksdato -> IkkeRelevantSøknad // søknaden er ikke kant-i-kant med ytelsen i Arena
-            // ordinær kvote er brukt opp og unntaksvilkårene for 11-12 er /IKKE/ oppfylt
-            skalIkkeForlenges -> VedtattAtIkkeForlenges
-            else -> {
-                if (tilDatoErLikMaksdatoForUnntak && erAlleredeForlenget) {
-                    // har fått forlengelse og brukt den helt opp når ytelsen i Arena utløper
-                    HarBruktOppForlengelsen
-                } else if (erAlleredeForlenget) {
-                    // forlenget, men vi er ikke ved utløpet av unntaksperioden
-                    // feks. søkeren er på år ett av to av forlengelsen
-                    VedtattForlenget
-                } else {
-                    IkkeRelevantSøknad
-                }
+            // Kun for MVP kant-til-kant: filtrerer bort en del saker, men sikrer at aktuelle saker snart skal levere meldekort.
+            erIkkeAktuellKantTilKantForMVP -> IkkeRelevantSøknad
+            erAlleredeForlenget -> if (tilDatoErLikMaksdatoForUnntak) {
+                // har fått forlengelse og brukt den helt opp når ytelsen i Arena utløper
+                HarBruktOppForlengelsen
+            } else {
+                // forlenget, men vi er ikke ved utløpet av unntaksperioden
+                // feks. søkeren er på år ett av to av forlengelsen
+                VedtattForlenget
             }
+            // vedtaket i Arena går ikke til maksdato for ordinær ytelse, ytelsen kan derfor ikke være oppbrukt:
+            tilDatoErIkkeLikOrdinærMaksdato -> IkkeRelevantSøknad
+            // ordinær kvote er brukt opp og unntaksvilkårene for 11-12 er /IKKE/ oppfylt:
+            skalIkkeForlenges -> VedtattAtIkkeForlenges
+            // andre tilfeller, som ikke oppfyller kriteriene:
+            else -> IkkeRelevantSøknad
         }
         val logmsg: StringBuilder = StringBuilder()
-        logmsg.append("tilDatoErLikMaksdato=${!tilDatoErIkkeLikOrdinærMaksdato},")
-        logmsg.append("maksdatoErInnenRimeligTid=${!maksdatoErIkkeInnenRimeligTid}")
-        logmsg.append("vedtatt at ikke forlenges=${skalIkkeForlenges}")
+        logmsg.append("tilDatoErLikOrdinærMaksdato=${!tilDatoErIkkeLikOrdinærMaksdato}, ")
+        logmsg.append("maksdatoErInnenRimeligTid=${!maksdatoErIkkeInnenRimeligTid}, ")
+        logmsg.append("erIkkeAktuellKantTilKantForMVP=${erIkkeAktuellKantTilKantForMVP}, ")
+        logmsg.append("vedtatt at ikke forlenges=${skalIkkeForlenges}, ")
+        logmsg.append("er forlenget=${erAlleredeForlenget}, ")
         logmsg.append("brukt opp fem år=${tilDatoErLikMaksdatoForUnntak}")
         val tilstand = logmsg.toString()
 
@@ -126,6 +144,18 @@ class ArenaService(gatewayProvider: GatewayProvider) {
         )
     }
 
+    // Midlertidig MVP-kriterium: Vedtakets til-dato må være etter mottaksdatoen,
+    // og maksdato må være før mottaksdatoen pluss fire uker.
+    private fun erAktuellKantTilKantForMVP(sisteSak: SisteSakDetaljer?, mottattDato: LocalDate): Boolean {
+        val tildato = sisteSak?.sisteVedtak?.til ?: return false
+
+        val tildatoErFremITid = tildato.isAfter(mottattDato)
+        val erMindreEnn4UkerTilMaksdato = sisteSak.sisteVedtak.maxdatoAap?.isBefore(mottattDato + Period.ofWeeks(4)) == true
+
+        return tildatoErFremITid && erMindreEnn4UkerTilMaksdato
+    }
+
+    // Til-dato er ofte noen få dager før maksdato, men skal være innenfor en viss toleranse for å regnes som "like"
     private fun erDatoerInnenforToleranse(tilDato: LocalDate?, maksdato: LocalDate?): Boolean =
         if (tilDato == null || maksdato == null) {
             false

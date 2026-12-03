@@ -4,7 +4,7 @@ import com.papsign.ktor.openapigen.route.path.normal.NormalOpenAPIRoute
 import com.papsign.ktor.openapigen.route.response.respond
 import com.papsign.ktor.openapigen.route.response.respondWithStatus
 import com.papsign.ktor.openapigen.route.route
-import io.ktor.http.*
+import io.ktor.http.HttpStatusCode
 import no.nav.aap.fordeler.InnkommendeJournalpostRepository
 import no.nav.aap.komponenter.dbconnect.transaction
 import no.nav.aap.komponenter.gateway.GatewayProvider
@@ -12,6 +12,7 @@ import no.nav.aap.komponenter.httpklient.exception.UgyldigForespørselException
 import no.nav.aap.komponenter.repository.RepositoryRegistry
 import no.nav.aap.motor.FlytJobbRepository
 import no.nav.aap.motor.JobbInput
+import no.nav.aap.postmottak.api.auditlog.DefaultAuditLogConfig
 import no.nav.aap.postmottak.api.journalpostIdFraBehandlingResolver
 import no.nav.aap.postmottak.avklaringsbehov.AvklaringsbehovRepository
 import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.JournalpostRepository
@@ -104,6 +105,28 @@ fun NormalOpenAPIRoute.driftApi(
 ) {
     route("/api/drift") {
         joarkAvstemmingApi(dataSource, repositoryRegistry)
+        vurderingerApi(dataSource, repositoryRegistry)
+        route("/sak/{saksnummer}/journalposter") {
+            authorizedGet<SaksnummerPathParam, SakJournalposterDto>(
+                RollerConfig(listOf(DriftLes, Drift)),
+            ) { params ->
+                val journalposter = dataSource.transaction(readOnly = true) { connection ->
+                    repositoryRegistry.provider(connection).provide<SaksnummerRepository>()
+                        .hentJournalposterForSak(params.saksnummer)
+                        .map {
+                            JournalpostPåSakDto(
+                                journalpostId = it.journalpostId,
+                                journalstatus = it.journalstatus,
+                                mottattDato = it.mottattDato,
+                                kanal = it.kanal,
+                                tema = it.tema,
+                            )
+                        }
+                }
+                respond(SakJournalposterDto(journalposter))
+            }
+        }
+
         route("/behandling/{referanse}/prosesser") {
             authorizedPost<BehandlingsreferansePathParam, Unit, Unit>(
                 AuthorizationParamPathConfig(
@@ -147,6 +170,22 @@ fun NormalOpenAPIRoute.driftApi(
             }
         }
 
+        route("/ettersend-for-person") {
+            authorizedPost<Unit, EttersendForPersonResponse, EttersendForPersonRequest>(
+                AuthorizationBodyPathConfig(operasjon = Operasjon.DRIFTE),
+                DefaultAuditLogConfig.fraPersonreferanseBody()
+            ) { _, req ->
+                val input = req.valider()
+                val journalpostId = JournalføringService(gatewayProvider).opprettJournalpostForPerson(
+                    ident = Ident(input.ident),
+                    pdf = input.pdf,
+                    filNavn = input.filNavn,
+                    eksternReferanseId = input.eksternReferanseId
+                )
+                respond(EttersendForPersonResponse(journalpostId.referanse))
+            }
+        }
+
         route("/journalpost/{referanse}/kopier-journalpost") {
             authorizedPost<JournalpostId, JournalpostId, Unit>(
                 AuthorizationParamPathConfig(
@@ -168,7 +207,7 @@ fun NormalOpenAPIRoute.driftApi(
                     journalføringService.kopierJournalpost(journalpost)
                 }
 
-                respond(JournalpostId(nyJournalpostId.kopierJournalpostId.toLong()))
+                respond(nyJournalpostId)
             }
         }
 

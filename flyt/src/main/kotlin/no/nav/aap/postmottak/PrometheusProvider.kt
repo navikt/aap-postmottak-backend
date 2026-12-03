@@ -5,9 +5,8 @@ import io.micrometer.core.instrument.MeterRegistry
 import io.micrometer.core.instrument.Tag
 import io.micrometer.prometheusmetrics.PrometheusMeterRegistry
 import no.nav.aap.fordeler.NavEnhet
+import no.nav.aap.fordeler.Regelresultat
 import no.nav.aap.fordeler.arena.ArenaService
-import no.nav.aap.fordeler.arena.ArenaService.OppbruktRettighetResultat.HarOppbruktRettighet.HarBruktOppForlengelsen
-import no.nav.aap.fordeler.arena.ArenaService.OppbruktRettighetResultat.HarOppbruktRettighet.VedtattAtIkkeForlenges
 import no.nav.aap.postmottak.journalpostogbehandling.journalpost.Brevkoder
 import no.nav.joarkjournalfoeringhendelser.JournalfoeringHendelseRecord
 
@@ -88,15 +87,21 @@ fun MeterRegistry.søknadOmAapTeller(
         )
     )
 
-fun MeterRegistry.tellOppbruktRettighetResultat(oppbruktRettighetResultat: ArenaService.OppbruktRettighetResultat): Counter {
-    val bruktOppFemÅr = oppbruktRettighetResultat is HarBruktOppForlengelsen
-    val bruktOppTreÅrForlengesIkke = oppbruktRettighetResultat is VedtattAtIkkeForlenges
-
+fun MeterRegistry.tellOppbruktRettighetResultat(
+    oppbruktRettighetResultat: ArenaService.OppbruktRettighetResultat,
+    regelresultat: Regelresultat
+): Counter {
+    val resultatStreng = oppbruktRettighetResultat::class.simpleName ?: "Ukjent"
+    val system = if (regelresultat.skalTilKelvin()) {
+        Fagsystem.kelvin
+    } else {
+        Fagsystem.arena
+    }
     return this.counter(
-        "postmottak_kant_i_kant_maks_fordeling",
+        "postmottak_kant_i_kant_oppbrukt_rettighet",
         listOf(
-            Tag.of("helt_oppbrukt_kvote", bruktOppFemÅr.toString()),
-            Tag.of("vedtatt_forlenges_ikke", bruktOppTreÅrForlengesIkke.toString())
+            Tag.of("resultat", resultatStreng),
+            Tag.of("fordelt_til", system.toString())
         )
     )
 }

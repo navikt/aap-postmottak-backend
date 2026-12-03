@@ -96,12 +96,30 @@ class AvklarFordelingSteg(
         val regelresultat = vurderFordelingRegler(kontekst, innkommendeJournalpost)
 
         val oppbruktRettighetResultat = erRettighetOppbruktIArena(safJournalpost, kontekst)
-        log.info("oppbruktRettighetResultat=${oppbruktRettighetResultat} journalpostId=${innkommendeJournalpost.journalpostId}")
-        
+        if (erSøknad(safJournalpost)) {
+
+            val totalVurdering = regelresultat.skalTilKelvin() || oppbruktRettighetResultat.skalTilKelvin()
+
+            val logValues: Map<String, String> = mapOf(
+                "gammeltRegelsettSkalTilKelvin" to regelresultat.skalTilKelvin().toString(),
+                "totalRegelvurderingHvisAktivertToggle" to totalVurdering.toString(),
+                "oppbruktRettighetResultat" to oppbruktRettighetResultat.toString(),
+                "featureToggleTilstand" to unleashGateway.isEnabled(PostmottakFeature.KantTilKantV1).toString(),
+                "journalpostId" to innkommendeJournalpost.journalpostId.toString(),
+            )
+
+            log.atInfo()
+                .setMessage("Evaluering av fordeling Kelvin/arena: {}")
+                .addArgument(logValues)
+                .apply { logValues.forEach { (k, v) -> addKeyValue(k, v) } }
+                .log()
+
+            prometheus.tellOppbruktRettighetResultat(oppbruktRettighetResultat, regelresultat).increment()
+        }
+
         // Feiler hardt hvis Arena ikke svarer, slik at jobben prøves på nytt i stedet for å rute feil
         val kantIKantSakSomSkalTilKelvin =
             if (unleashGateway.isEnabled(PostmottakFeature.KantTilKantV1)) {
-                prometheus.tellOppbruktRettighetResultat(oppbruktRettighetResultat).increment()
                 oppbruktRettighetResultat.skalTilKelvin()
             } else {
                 false
@@ -124,12 +142,16 @@ class AvklarFordelingSteg(
         return Fullført
     }
 
+    private fun erSøknad(safJournalpost: SafJournalpost): Boolean {
+        val brevkode = safJournalpost.hoveddokument()?.brevkode
+        return brevkode == Brevkoder.SØKNAD.kode
+    }
+
     private fun erRettighetOppbruktIArena(
         safJournalpost: SafJournalpost,
         kontekst: FlytKontekst
     ): OppbruktRettighetResultat {
-        val brevkode = safJournalpost.hoveddokument()?.brevkode
-        if (brevkode != Brevkoder.SØKNAD.kode) {
+        if (!erSøknad(safJournalpost)) {
             return IkkeRelevantSøknad
         }
 

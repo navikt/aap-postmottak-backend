@@ -124,7 +124,7 @@ class BehandlingFlyt private constructor(
         val aIndex = flyt.indexOfFirst { it.steg.type() == stegA }
         val bIndex = flyt.indexOfFirst { it.steg.type() == stegB }
 
-        return aIndex <= bIndex
+        return aIndex >= 0 && aIndex <= bIndex
     }
 
     /**
@@ -201,11 +201,6 @@ class BehandlingFlyt private constructor(
         return flyt.isEmpty()
     }
 
-    fun gjenståendeStegIAktivGruppe(): List<StegType> {
-        val aktivtStegType = requireNotNull(aktivtSteg).steg.type()
-        return stegene().filter { it.gruppe == aktivtStegType.gruppe && !erStegFørEllerLik(it, aktivtStegType) }
-    }
-
     internal fun aktivtStegType(): StegType {
         return requireNotNull(aktivtSteg).steg.type()
     }
@@ -237,7 +232,17 @@ class BehandlingFlytBuilder {
         if (StegType.UDEFINERT == steg.type()) {
             throw IllegalStateException("[Utviklerfeil] StegType UDEFINERT er ugyldig å legge til i flyten")
         }
-        this.flyt.add(BehandlingFlyt.Behandlingsflytsteg(steg, informasjonskrav, oppdaterFaktagrunnlag))
+        val informasjonskravliste = informasjonskrav.toList()
+        val tidligereInformasjonskrav = mutableSetOf<Informasjonskravkonstruktør>()
+        for (informasjonskravkonstruktør in informasjonskravliste) {
+            val manglendeInformasjonskrav = informasjonskravkonstruktør.avhengigheter - tidligereInformasjonskrav
+            require(manglendeInformasjonskrav.isEmpty()) {
+                "Informasjonskrav $informasjonskravkonstruktør i steg ${steg.type()} krever at " +
+                    "$manglendeInformasjonskrav kommer først i samme liste over informasjonskrav"
+            }
+            tidligereInformasjonskrav.add(informasjonskravkonstruktør)
+        }
+        this.flyt.add(BehandlingFlyt.Behandlingsflytsteg(steg, informasjonskravliste, oppdaterFaktagrunnlag))
         kunRelevantVedÅrsakerHvisSattEllersIkke.forEach { endring ->
             this.endringTilSteg[endring] = steg.type()
         }

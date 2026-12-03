@@ -9,6 +9,9 @@ import no.nav.aap.postmottak.journalpostogbehandling.journalpost.AvsenderMottake
 import no.nav.aap.postmottak.gateway.BrukerIdType
 import no.nav.aap.postmottak.gateway.JournalpostSak
 import no.nav.aap.postmottak.gateway.Journalstatus
+import no.nav.aap.postmottak.gateway.SafTilknyttetDokument
+import no.nav.aap.postmottak.gateway.SafTilknyttetJournalpost
+import no.nav.aap.postmottak.gateway.Sak
 import no.nav.aap.postmottak.journalpostogbehandling.Ident
 import no.nav.aap.postmottak.journalpostogbehandling.behandling.dokumenter.KanalFraKodeverk
 import no.nav.aap.postmottak.journalpostogbehandling.journalpost.Brevkoder
@@ -25,7 +28,12 @@ import no.nav.aap.postmottak.test.modell.TestPersoner
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.random.Random
+
+private val standardMottattTid = LocalDateTime.of(2020, 12, 1, 10, 0)
+private val nestePapirdokumentId = AtomicLong(10_000_000_000L)
 
 data class TestJournalPost(
     val journalpostId: Long = Random.nextLong(10_000L, 1_000_000_000L),
@@ -52,6 +60,7 @@ data class TestJournalPost(
     val journalførendeEnhet: String? = null,
     // Om gosys allerede har en åpen oppgave for journalposten
     val harEksisterendeGosysOppgave: Boolean = false,
+    val mottattTid: LocalDateTime = standardMottattTid,
 ) {
     fun medFnr(ident: Ident): TestJournalPost =
         this.copy(
@@ -71,8 +80,8 @@ data class TestJournalPost(
     fun tilJournalpost(
         tittel: String? = null,
         behandlingstema: String? = null,
-        mottattDato: LocalDate = LocalDate.now(),
-        mottattTid: LocalDateTime? = LocalDateTime.now(),
+        mottattDato: LocalDate = this.mottattTid.toLocalDate(),
+        mottattTid: LocalDateTime? = mottattDato.atTime(this.mottattTid.toLocalTime()),
     ): Journalpost {
         return Journalpost(
             journalpostId = this.journalpostId(),
@@ -139,6 +148,7 @@ class TestJournalPostBuilder {
     var digitalSøknad: SøknadV0? = null
     var dokumenter: List<Dokument>? = null
     var avsenderMottaker: AvsenderMottaker? = null
+    var mottattTid: LocalDateTime = standardMottattTid
 
     fun digitalSøknad() {
         brevkode = Brevkoder.SØKNAD
@@ -172,8 +182,22 @@ class TestJournalPostBuilder {
     fun papirsøknad() {
         kanal = KanalFraKodeverk.SKAN_NETS
         digitalSøknad = null
-        dokumenter = null
         brevkode = Brevkoder.SØKNAD
+        dokumenter = listOf(vedlegg("Søknad").copy(brevkode = brevkode.kode), vedlegg("Vedlegg")).map {
+            it.copy(dokumentInfoId = DokumentInfoId(nestePapirdokumentId.getAndIncrement().toString()))
+        }
+    }
+
+    fun annetRelevantPapirdokument() {
+        kanal = KanalFraKodeverk.SKAN_NETS
+        brevkode = Brevkoder.ANNEN
+        digitalSøknad = null
+        dokumenter = listOf(
+            vedlegg("Annet relevant dokument").copy(
+                dokumentInfoId = DokumentInfoId(nestePapirdokumentId.getAndIncrement().toString()),
+                brevkode = brevkode.kode
+            )
+        )
     }
 
     fun legeerklæring() {
@@ -197,7 +221,7 @@ class TestJournalPostBuilder {
 }
 
 object TestJournalposter {
-    private val fakeJournalposter: MutableMap<Long, TestJournalPost> = mutableMapOf()
+    private val fakeJournalposter = ConcurrentHashMap<Long, TestJournalPost>()
 
     fun leggTil(): TestJournalPost {
         return leggTil { }
@@ -236,11 +260,14 @@ object TestJournalposter {
             journalførendeEnhet = builder.journalførendeEnhet,
             harEksisterendeGosysOppgave = builder.harEksisterendeGosysOppgave,
             avsenderMottaker = builder.avsenderMottaker,
-            brukerType = builder.brukerType.name
+            brukerType = builder.brukerType.name,
+            mottattTid = builder.mottattTid
         ).let {
-            if (builder.brukerType != BrukerIdType.ORGNR) {
-                it.medFnr(ident)
-            } else it.copy(brukerId = ident.identifikator)
+            when (builder.brukerType) {
+                BrukerIdType.FNR -> it.medFnr(ident)
+                BrukerIdType.AKTOERID -> it.medFnr(ident).copy(brukerId = requireNotNull(TestPersoner.hentPerson(ident.identifikator)).aktørId)
+                BrukerIdType.ORGNR -> it.copy(brukerId = ident.identifikator)
+            }
         }
         fakeJournalposter[journalpost.journalpostId] = journalpost
 
@@ -256,6 +283,33 @@ object TestJournalposter {
     fun hentJournalpost(journalpostId: Long): TestJournalPost? {
         return fakeJournalposter[journalpostId]
     }
+
+    fun hentJournalposter(fnr: String): List<TestJournalPost> {
+        val person = TestPersoner.hentPerson(fnr)
+        return fakeJournalposter.values.filter { journalpost ->
+            journalpost.brukerId == fnr || journalpost.brukerId == person?.aktørId ||
+                person?.identer?.any { it.identifikator == journalpost.brukerId } == true
+        }
+    }
+
+    fun oppdater(journalpost: TestJournalPost) {
+        checkNotNull(fakeJournalposter.replace(journalpost.journalpostId, journalpost)) {
+            "Journalpost ${journalpost.journalpostId} finnes ikke"
+        }
+    }
+
+    fun hentTilknyttedeJournalposter(dokumentInfoId: DokumentInfoId): List<SafTilknyttetJournalpost> =
+        fakeJournalposter.values.filter { journalpost ->
+            journalpost.dokumenter?.any { it.dokumentInfoId == dokumentInfoId } == true
+        }.map { journalpost ->
+            SafTilknyttetJournalpost(
+                journalpostId = journalpost.journalpostId.toString(),
+                sak = journalpost.fagsak?.let { Sak(it.fagsakId, it.fagsaksystem?.name, it.sakstype) },
+                dokumenter = requireNotNull(journalpost.dokumenter).map {
+                    SafTilknyttetDokument(it.dokumentInfoId.dokumentInfoId)
+                }
+            )
+        }
 }
 
 /**

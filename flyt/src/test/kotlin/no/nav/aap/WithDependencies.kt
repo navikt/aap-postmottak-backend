@@ -8,7 +8,7 @@ import org.junit.jupiter.api.BeforeAll
 interface WithDependencies {
     companion object {
         val repositoryRegistry = postgresRepositoryRegistry
-        
+
         @JvmStatic
         @BeforeAll
         fun setup() {

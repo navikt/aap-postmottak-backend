@@ -34,13 +34,17 @@ import no.nav.aap.postmottak.AppConfig.stansArbeidTimeout
 import no.nav.aap.postmottak.api.auditlog.auditlogApi
 import no.nav.aap.postmottak.api.drift.driftApi
 import no.nav.aap.postmottak.api.faktagrunnlag.dokument.dokumentApi
+import no.nav.aap.postmottak.api.faktagrunnlag.dokument.journalposterApi
 import no.nav.aap.postmottak.api.faktagrunnlag.overlevering.overleveringApi
 import no.nav.aap.postmottak.api.faktagrunnlag.sak.finnSakApi
 import no.nav.aap.postmottak.api.faktagrunnlag.strukturering.digitaliseringApi
 import no.nav.aap.postmottak.api.faktagrunnlag.tema.avklarTemaApi
+import no.nav.aap.postmottak.api.faktagrunnlag.under18.under18Api
 import no.nav.aap.postmottak.api.flyt.avklaringsbehovApi
 import no.nav.aap.postmottak.api.flyt.behandlingApi
 import no.nav.aap.postmottak.api.flyt.flytApi
+import no.nav.aap.postmottak.api.test.dokarkivTestApi
+import no.nav.aap.postmottak.api.test.safTestApi
 import no.nav.aap.postmottak.api.test.testApi
 import no.nav.aap.postmottak.avklaringsbehov.løsning.utledSubtypes
 import no.nav.aap.postmottak.klient.defaultGatewayProvider
@@ -134,12 +138,16 @@ internal fun Application.server(
                 flytApi(dataSource, repositoryRegistry, gatewayProvider)
                 avklaringsbehovApi(dataSource, repositoryRegistry, gatewayProvider)
                 dokumentApi(dataSource, repositoryRegistry, gatewayProvider)
-                avklarTemaApi(dataSource, repositoryRegistry)
+                journalposterApi(dataSource, repositoryRegistry, gatewayProvider)
+                avklarTemaApi(dataSource, repositoryRegistry, gatewayProvider)
                 finnSakApi(dataSource, repositoryRegistry)
                 digitaliseringApi(dataSource, repositoryRegistry, gatewayProvider)
+                under18Api(dataSource, repositoryRegistry, gatewayProvider)
                 overleveringApi(dataSource, repositoryRegistry)
                 motorApi(dataSource, påkrevdeRollerMotor)
                 testApi(dataSource, gatewayProvider)
+                safTestApi(gatewayProvider)
+                dokarkivTestApi(dataSource, repositoryRegistry, gatewayProvider)
                 auditlogApi(dataSource, repositoryRegistry)
                 driftApi(dataSource, repositoryRegistry, gatewayProvider)
             }

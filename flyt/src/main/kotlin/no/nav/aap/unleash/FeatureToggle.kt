@@ -12,6 +12,7 @@ enum class PostmottakFeature : FeatureToggle {
     AutomatiskJournalforingSoknadUtland,
     PostmottakVelgTema,
     KantTilKantV1,
+    Under18,
     ;
 
     override fun key(): String = name

@@ -18,13 +18,19 @@ import kotlinx.coroutines.runBlocking
 import no.nav.aap.fordeler.arena.ArenaOpprettOppgaveForespørsel
 import no.nav.aap.fordeler.arena.ArenaOpprettOppgaveRespons
 import no.nav.aap.komponenter.json.DefaultJsonMapper
-import no.nav.aap.postmottak.gateway.EndreTemaRequest
-import no.nav.aap.postmottak.gateway.FerdigstillRequest
-import no.nav.aap.postmottak.gateway.OppdaterJournalpostRequest
+import no.nav.aap.postmottak.gateway.JournalpostSak
+import no.nav.aap.postmottak.gateway.Journalstatus
 import no.nav.aap.postmottak.journalpostogbehandling.Ident
 import no.nav.aap.postmottak.klient.arena.BehandleKjoerelisteOgOpprettOppgaveRequest
 import no.nav.aap.postmottak.klient.arena.BehandleKjoerelisteOgOpprettOppgaveResponse
 import no.nav.aap.postmottak.klient.arena.HentNyesteAktivSakRequest
+import no.nav.aap.postmottak.klient.dokarkiv.EndreTemaRequest
+import no.nav.aap.postmottak.klient.dokarkiv.FerdigstillRequest
+import no.nav.aap.postmottak.klient.dokarkiv.KnyttTilAnnenSakRequest
+import no.nav.aap.postmottak.klient.dokarkiv.KnyttTilAnnenSakResponse
+import no.nav.aap.postmottak.klient.dokarkiv.OppdaterJournalpostRequest
+import no.nav.aap.postmottak.klient.dokarkiv.OpprettJournalpostRequest
+import no.nav.aap.postmottak.test.fakes.TestJournalposter
 import no.nav.aap.postmottak.test.fakes.arenaoppslagFake
 import no.nav.aap.postmottak.test.fakes.behandlingsflytFake
 import no.nav.aap.postmottak.test.fakes.gosysOppgaveFake
@@ -39,10 +45,17 @@ import no.nav.aap.tilgang.PersonTilgangRequest
 import no.nav.aap.tilgang.TilgangResponse
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
-import java.util.UUID
+import java.time.LocalDate
+import java.util.*
 import java.util.concurrent.atomic.AtomicBoolean
 
 class FakeServers : AutoCloseable {
+    companion object {
+        val journalposterUtenLesetilgang = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
+
+        fun saksbehandlerToken(navIdent: String): String =
+            AzureTokenGen("postmottak", "postmottak").generate(isApp = false, navIdent = navIdent)
+    }
     private val log: Logger = LoggerFactory.getLogger(javaClass)
 
     private val texas = embeddedServer(Netty, port = 0) { texasFakes() }
@@ -252,10 +265,41 @@ class FakeServers : AutoCloseable {
             jackson()
         }
         routing {
+            post("/rest/journalpostapi/v1/journalpost") {
+                call.receive<OpprettJournalpostRequest>()
+                call.respondText { """{"journalpostId": "467011765"}""" }
+            }
+            put("/rest/journalpostapi/v1/journalpost/{journalpostId}/knyttTilAnnenSak") {
+                val kilde = TestJournalposter.hentJournalpost(requireNotNull(call.parameters["journalpostId"]).toLong())
+                    ?: return@put call.respond(HttpStatusCode.NotFound)
+                val request = call.receive<KnyttTilAnnenSakRequest>()
+                val dokumenter = kilde.tilJournalpost().dokumenter.filter {
+                    it.dokumentInfoId.dokumentInfoId.toLong() in request.dokumenter
+                }
+                require(dokumenter.size == request.dokumenter.size) { "Dokumentene finnes ikke på kildejournalposten" }
+                val nyJournalpost = TestJournalposter.leggTil {
+                    fnr = request.bruker.id
+                    tema = request.tema
+                    kanal = kilde.kanal
+                    brevkode = kilde.brevkode
+                    status = Journalstatus.JOURNALFOERT
+                    fagsak = JournalpostSak(request.sakstype, request.fagsakId, request.fagsaksystem)
+                    this.dokumenter = dokumenter
+                    journalførendeEnhet = request.journalfoerendeEnhet
+                    avsenderMottaker = kilde.avsenderMottaker
+                    digitalSøknad = kilde.digitalSøknad
+                    mottattTid = kilde.mottattTid
+                }
+                call.respond(KnyttTilAnnenSakResponse(nyJournalpost.journalpostId))
+            }
             put("/rest/journalpostapi/v1/journalpost/{journalpostId}") {
                 val request = call.receive<JsonNode>()
                 if (request.has("sak")) {
-                    DefaultJsonMapper.fromJson<OppdaterJournalpostRequest>(request.toString())
+                    val endring = DefaultJsonMapper.fromJson<OppdaterJournalpostRequest>(request.toString())
+                    val id = requireNotNull(call.parameters["journalpostId"]).toLong()
+                    TestJournalposter.hentJournalpost(id)?.let {
+                        TestJournalposter.oppdater(it.copy(fagsak = endring.sak, tema = endring.tema))
+                    }
                 } else {
                     require(request.fieldNames().asSequence().toSet() == setOf("tema"))
                     DefaultJsonMapper.fromJson<EndreTemaRequest>(request.toString())
@@ -264,6 +308,10 @@ class FakeServers : AutoCloseable {
             }
             patch("/rest/journalpostapi/v1/journalpost/{journalpostId}/ferdigstill") {
                 call.receive<FerdigstillRequest>()
+                val id = requireNotNull(call.parameters["journalpostId"]).toLong()
+                TestJournalposter.hentJournalpost(id)?.let {
+                    TestJournalposter.oppdater(it.copy(status = Journalstatus.JOURNALFOERT))
+                }
                 call.respondText(ContentType.Text.Plain) {
                     "I'm just a string"
                 }
@@ -289,7 +337,7 @@ class FakeServers : AutoCloseable {
                 } else if (body.contains("hentGeografiskTilknytning")) {
                     call.respondText(genererHentAdressebeskytelseOgGeotilknytning())
                 } else {
-                    call.respondText(genererHentPersonRespons())
+                    call.respondText(genererHentPersonRespons(body))
                 }
             }
         }
@@ -357,8 +405,8 @@ class FakeServers : AutoCloseable {
         }
         routing {
             post("/tilgang/journalpost") {
-                call.receive<JournalpostTilgangRequest>()
-                call.respond(TilgangResponse(true))
+                val request = call.receive<JournalpostTilgangRequest>()
+                call.respond(TilgangResponse(request.journalpostId !in journalposterUtenLesetilgang))
             }
             post("/tilgang/person") {
                 call.receive<PersonTilgangRequest>()
@@ -384,7 +432,7 @@ class FakeServers : AutoCloseable {
             }
             post("/arena/opprettoppgave") {
                 val forespørsel = call.receive<ArenaOpprettOppgaveForespørsel>()
-                FssOppgaver.oppgaver.compute(Ident(forespørsel.fnr), { fnr, old -> (old ?: emptyList()) + forespørsel })
+                FssOppgaver.oppgaver.compute(Ident(forespørsel.fnr)) { _, old -> (old ?: emptyList()) + forespørsel }
                 call.respond(ArenaOpprettOppgaveRespons("OPG-1234", "SAK-5678"))
             }
 
@@ -483,7 +531,9 @@ class FakeServers : AutoCloseable {
         }
     }
 
-    private fun genererHentPersonRespons(): String {
+    private fun genererHentPersonRespons(body: String): String {
+        val fødselsdato = TestPersoner.hentPerson(finnIdentIBody(body))?.fødselsdato?.toLocalDate()
+            ?: LocalDate.of(1990, 1, 1)
         return """
             { "data":
             {"hentPerson": {
@@ -496,7 +546,7 @@ class FakeServers : AutoCloseable {
                     ],
                     "foedselsdato": [
                         {
-                            "foedselsdato": "1990-01-01",
+                            "foedselsdato": "$fødselsdato",
                             "metadata": {
                                 "historisk": false
                             }
@@ -527,17 +577,18 @@ class FakeServers : AutoCloseable {
 
     private fun genererHentIdenterRespons(body: String): String {
         val ident = finnIdentIBody(body)
+        val person = TestPersoner.hentPerson(ident)
         return """
             { "data":
             {"hentIdenter": {
                     "identer": [
                         {
-                            "ident": "$ident",
+                            "ident": "${person?.aktivIdent()?.identifikator ?: ident}",
                             "historisk": false,
                             "gruppe": "FOLKEREGISTERIDENT"
                         },
                         {
-                            "ident": "1234567898",
+                            "ident": "${person?.aktørId ?: "1234567898"}",
                             "historisk": false,
                             "gruppe": "AKTORID"
                         }

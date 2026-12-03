@@ -5,6 +5,7 @@ import no.nav.aap.komponenter.json.DefaultJsonMapper
 import no.nav.aap.komponenter.json.DefaultJsonMapper.fromJson
 import no.nav.aap.lookup.repository.Factory
 import no.nav.aap.postmottak.avklaringsbehov.løsning.ForenkletDokument
+import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.sak.JournalpostPåSak
 import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.sak.Saksinfo
 import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.sak.SaksnummerRepository
 import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.sak.Saksvurdering
@@ -82,8 +83,8 @@ class SaksnummerRepositoryImpl(private val connection: DBConnection) : Saksnumme
     override fun lagreSakVurdering(behandlingId: BehandlingId, saksvurdering: Saksvurdering) {
         val avklaringId = connection.executeReturnKey(
             """
-            INSERT INTO SAKSNUMMER_AVKLARING (SAKSNUMMER, GENERELL_SAK, OPPRETTET_NY, JOURNALPOSTTITTEL, AVSENDERMOTTAKER, DOKUMENTER) 
-            VALUES (?, ?, ?, ?, ?, ?)
+            INSERT INTO SAKSNUMMER_AVKLARING (SAKSNUMMER, GENERELL_SAK, OPPRETTET_NY, JOURNALPOSTTITTEL, AVSENDERMOTTAKER, DOKUMENTER, UNDER18)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
         """.trimIndent()
         ) {
             setParams {
@@ -93,6 +94,7 @@ class SaksnummerRepositoryImpl(private val connection: DBConnection) : Saksnumme
                 setString(4, saksvurdering.journalposttittel)
                 setString(5, saksvurdering.avsenderMottaker?.let(DefaultJsonMapper::toJson))
                 setString(6, saksvurdering.dokumenter?.let(DefaultJsonMapper::toJson))
+                setBoolean(7, saksvurdering.under18)
             }
         }
         setVurderingInaktiv(behandlingId)
@@ -105,8 +107,7 @@ class SaksnummerRepositoryImpl(private val connection: DBConnection) : Saksnumme
         return connection.queryFirstOrNull(
             """SELECT * FROM SAKSVURDERING_GRUNNLAG
             JOIN saksnummer_avklaring ON saksnummer_avklaring.id = SAKSVURDERING_GRUNNLAG.saksnummer_avklaring_id
-            WHERE BEHANDLING_ID = ?
-            ORDER BY TIDSSTEMPEL DESC LIMIT 1
+            WHERE BEHANDLING_ID = ? AND AKTIV
         """
         ) {
             setParams { setLong(1, behandlingId.toLong()) }
@@ -117,7 +118,8 @@ class SaksnummerRepositoryImpl(private val connection: DBConnection) : Saksnumme
                     row.getBoolean("OPPRETTET_NY"),
                     row.getStringOrNull("JOURNALPOSTTITTEL"),
                     row.getStringOrNull("AVSENDERMOTTAKER")?.let { fromJson<AvsenderMottakerDto>(it) },
-                    row.getStringOrNull("DOKUMENTER")?.let { fromJson<List<ForenkletDokument>>(it) }
+                    row.getStringOrNull("DOKUMENTER")?.let { fromJson<List<ForenkletDokument>>(it) },
+                    under18 = row.getBoolean("UNDER18"),
                 )
             }
         }
@@ -203,6 +205,58 @@ class SaksnummerRepositoryImpl(private val connection: DBConnection) : Saksnumme
         ) {
             setParams { setLong(1, journalpostId.referanse) }
             setRowMapper { row -> row.getStringOrNull("SAKSNUMMER") }
+        }
+
+    override fun hentJournalposterForSak(saksnummer: String): List<JournalpostPåSak> =
+        connection.queryList(
+            """
+            WITH kandidater AS (
+                SELECT JOURNALPOST_ID
+                FROM JOURNALPOST
+                WHERE SAKSNUMMER = ?
+                UNION
+                SELECT b.JOURNALPOST_ID
+                FROM SAKSVURDERING_GRUNNLAG sg
+                JOIN SAKSNUMMER_AVKLARING sa ON sa.ID = sg.SAKSNUMMER_AVKLARING_ID
+                JOIN BEHANDLING b ON b.ID = sg.BEHANDLING_ID
+                WHERE sa.SAKSNUMMER = ? AND sg.AKTIV
+            )
+            SELECT k.JOURNALPOST_ID, j.STATUS, j.MOTTATT_DATO, j.KANAL, j.TEMA
+            FROM kandidater k
+            LEFT JOIN LATERAL (
+                SELECT SAKSNUMMER, STATUS, MOTTATT_DATO, KANAL, TEMA
+                FROM JOURNALPOST
+                WHERE JOURNALPOST_ID = k.JOURNALPOST_ID
+                ORDER BY OPPRETTET_TID DESC, ID DESC
+                LIMIT 1
+            ) j ON TRUE
+            LEFT JOIN LATERAL (
+                SELECT sa.SAKSNUMMER
+                FROM SAKSVURDERING_GRUNNLAG sg
+                JOIN SAKSNUMMER_AVKLARING sa ON sa.ID = sg.SAKSNUMMER_AVKLARING_ID
+                JOIN BEHANDLING b ON b.ID = sg.BEHANDLING_ID
+                WHERE b.JOURNALPOST_ID = k.JOURNALPOST_ID AND sg.AKTIV
+                ORDER BY sg.OPPRETTET_TID DESC, sg.ID DESC
+                LIMIT 1
+            ) s ON TRUE
+            WHERE COALESCE(j.SAKSNUMMER, s.SAKSNUMMER) = ?
+            ORDER BY k.JOURNALPOST_ID
+            """.trimIndent()
+        ) {
+            setParams {
+                setString(1, saksnummer)
+                setString(2, saksnummer)
+                setString(3, saksnummer)
+            }
+            setRowMapper { row ->
+                JournalpostPåSak(
+                    journalpostId = JournalpostId(row.getLong("JOURNALPOST_ID")),
+                    journalstatus = row.getEnumOrNull("STATUS"),
+                    mottattDato = row.getLocalDateOrNull("MOTTATT_DATO"),
+                    kanal = row.getEnumOrNull("KANAL"),
+                    tema = row.getStringOrNull("TEMA"),
+                )
+            }
         }
 
     override fun eksistererAvslagPåTidligereBehandling(behandlingId: BehandlingId): Boolean {

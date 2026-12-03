@@ -8,6 +8,7 @@ import no.nav.aap.komponenter.repository.RepositoryProvider
 import no.nav.aap.komponenter.repository.RepositoryRegistry
 import no.nav.aap.motor.FlytJobbRepository
 import no.nav.aap.postmottak.avklaringsbehov.AvklaringsbehovRepository
+import no.nav.aap.postmottak.faktagrunnlag.InformasjonskravRepository
 import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.JournalpostRepository
 import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.tema.AvklarTemaRepository
 import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.tema.Tema
@@ -29,6 +30,8 @@ import no.nav.aap.postmottak.kontrakt.journalpost.JournalpostId
 import no.nav.aap.postmottak.prosessering.getJournalpostId
 import no.nav.aap.postmottak.prosessering.ProsesserBehandlingJobbUtfører
 import no.nav.aap.postmottak.test.Fakes
+import no.nav.aap.postmottak.test.fakes.InMemoryUnder18Repository
+import no.nav.aap.postmottak.under18.Under18Repository
 import no.nav.aap.unleash.FeatureToggle
 import no.nav.aap.unleash.PostmottakFeature
 import no.nav.aap.unleash.UnleashGateway
@@ -187,10 +190,12 @@ class JoarkKafkaHandlerTest {
         every { behandlingRepository.hentÅpenJournalføringsbehandling(any()) } returns null
         val repositoryProvider = mockk<RepositoryProvider>()
         every { repositoryProvider.provide<BehandlingRepository>() } returns behandlingRepository
+        every { repositoryProvider.provide<InformasjonskravRepository>() } returns mockk()
         every { repositoryProvider.provide<FlytJobbRepository>() } returns flytJobbRepository
         every { repositoryProvider.provide<JournalpostRepository>() } returns mockk()
         every { repositoryProvider.provide<AvklaringsbehovRepository>() } returns mockk()
         every { repositoryProvider.provide<AvklarTemaRepository>() } returns avklarTemaRepository
+        every { repositoryProvider.provide<Under18Repository>() } returns InMemoryUnder18Repository
         every { repositoryRegistry.provider(any()) } returns repositoryProvider
         every { journalpostGateway.hentJournalpost(any()) } returns SafJournalpost(
             123L, tema = "AAP", journalstatus = Journalstatus.MOTTATT, relevanteDatoer = emptyList()

@@ -2,17 +2,34 @@ package no.nav.aap.postmottak.test.fakes
 
 import com.fasterxml.jackson.databind.SerializationFeature
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule
-import io.ktor.http.*
-import io.ktor.serialization.jackson.*
-import io.ktor.server.application.*
-import io.ktor.server.plugins.contentnegotiation.*
-import io.ktor.server.request.*
-import io.ktor.server.response.*
-import io.ktor.server.routing.*
+import io.ktor.http.ContentDisposition
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.serialization.jackson.jackson
+import io.ktor.server.application.Application
+import io.ktor.server.application.install
+import io.ktor.server.application.log
+import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.server.request.receive
+import io.ktor.server.response.header
+import io.ktor.server.response.respond
+import io.ktor.server.response.respondOutputStream
+import io.ktor.server.response.respondText
+import io.ktor.server.routing.get
+import io.ktor.server.routing.post
+import io.ktor.server.routing.routing
 import no.nav.aap.komponenter.json.DefaultJsonMapper
+import no.nav.aap.postmottak.gateway.SafDokumentoversikt
+import no.nav.aap.postmottak.gateway.SafOversiktDokument
+import no.nav.aap.postmottak.gateway.SafJournalpostOversikt
+import no.nav.aap.postmottak.gateway.SafSideInfo
+import no.nav.aap.postmottak.gateway.SafVariantformat
+import no.nav.aap.postmottak.gateway.SafVisningsvariant
 import no.nav.aap.postmottak.journalpostogbehandling.behandling.dokumenter.KanalFraKodeverk
 import no.nav.aap.postmottak.journalpostogbehandling.journalpost.Brevkoder
 import no.nav.aap.postmottak.journalpostogbehandling.journalpost.Dokument
+import no.nav.aap.postmottak.journalpostogbehandling.journalpost.DokumentInfoId
 import no.nav.aap.postmottak.journalpostogbehandling.journalpost.Filtype
 
 fun Application.safFake(
@@ -66,7 +83,44 @@ fun Application.safFake(
         post("/graphql") {
             val body = call.receive<String>()
 
-            if (body.contains("saker")) {
+            if (body.contains("dokumentoversiktBruker")) {
+                val request = DefaultJsonMapper.objectMapper().readTree(body)
+                val variables = request.required("variables")
+                val antall = variables.required("antall").intValue()
+                val offset = variables["etter"]?.takeUnless { it.isNull }?.asText()?.toInt() ?: 0
+                val journalposter = TestJournalposter.hentJournalposter(variables.required("fnr").asText())
+                    .filter { it.tema == "AAP" }
+                    .sortedWith(compareByDescending<TestJournalPost> { it.mottattTid }.thenByDescending { it.journalpostId })
+                val side = journalposter.drop(offset).take(antall)
+                val neste = offset + side.size
+                call.respond(mapOf("data" to mapOf(
+                    "dokumentoversiktBruker" to SafDokumentoversikt(
+                        journalposter = side.map { journalpost ->
+                            SafJournalpostOversikt(
+                                journalpost.journalpostId.toString(), "Søknad om AAP", journalpost.mottattTid,
+                                journalpost.tema, null, journalpost.tilJournalpost().dokumenter.map { dokument ->
+                                    SafOversiktDokument(
+                                        dokument.dokumentInfoId.dokumentInfoId, dokument.tittel, null,
+                                        dokument.varianter.map {
+                                            SafVisningsvariant(SafVariantformat.valueOf(it.variantformat.name), true, null)
+                                        }
+                                    )
+                                }
+                            )
+                        },
+                        sideInfo = SafSideInfo(neste.toString(), neste < journalposter.size)
+                    )
+                )))
+            } else if (body.contains("tilknyttedeJournalposter")) {
+                val request = DefaultJsonMapper.objectMapper().readTree(body)
+                val dokumentInfoId = DokumentInfoId(request["variables"]["dokumentInfoId"].asText())
+                check(request["query"].asText().contains("tilknytning: GJENBRUK"))
+                call.respond(
+                    mapOf("data" to mapOf(
+                        "tilknyttedeJournalposter" to TestJournalposter.hentTilknyttedeJournalposter(dokumentInfoId)
+                    ))
+                )
+            } else if (body.contains("saker")) {
                 call.respondText(sakerRespons)
             } else {
                 val journalpostId = body.substringAfter("\"journalpostId\" : \"").substringBefore("\"").trim()
@@ -91,12 +145,12 @@ fun Application.safFake(
                           "tittel": "Søknad om AAP",
                           "journalstatus": "${testJournalpost.status.name}",
                           "journalfoerendeEnhet": ${finnJournalførendeEnhet(testJournalpost)},
-                          "mottattDato": "2021-12-01",
+                          "mottattDato": "${testJournalpost.mottattTid.toLocalDate()}",
                           "tema": "${testJournalpost.tema}",
                           "kanal": "${testJournalpost.kanal.name}",
                           "relevanteDatoer": [
                             {
-                            "dato": "2020-12-01T10:00:00",
+                            "dato": "${testJournalpost.mottattTid}",
                             "datotype": "DATO_REGISTRERT"
                             }
                           ], 
