@@ -307,12 +307,13 @@ private fun getDokumenter(testJournalpost: TestJournalPost): String {
         Brevkoder.KLAGE,
         Brevkoder.KLAGE_ETTERSENDELSE -> klage
 
+        Brevkoder.SØKNAD_OM_AAP_I_UTLANDET -> søknadOmAapIUtlandet
+
         // todo, gjør også dette programmerbart
         Brevkoder.ANKE,
         Brevkoder.ANKE_ETTERSENDELSE,
         Brevkoder.BREV_UTLAND,
         Brevkoder.EGENERKLÆRING_AAP_EØS,
-        Brevkoder.SØKNAD_OM_AAP_I_UTLANDET -> søknadOmAapIUtlandet
         Brevkoder.MELDEKORT,
         Brevkoder.MELDEKORT_KORRIGERING,
         Brevkoder.ANNEN -> ensøknadogenpdf
