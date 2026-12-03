@@ -87,7 +87,7 @@ class Under18SamtykkeVurderingVentebehovEvaluererTest {
     private fun lagreSamtykkevurdering(kontekst: FlytKontekst, beggeForeldreSamtykket: Boolean) {
         InMemoryUnder18Repository.lagreSamtykkevurdering(
             kontekst.behandlingId,
-            Under18SamtykkeVurdering(beggeForeldreSamtykket, emptyList()),
+            Under18SamtykkeVurdering(beggeForeldreSamtykket),
         )
     }
 }

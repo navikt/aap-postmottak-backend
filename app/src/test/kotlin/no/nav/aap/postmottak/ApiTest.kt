@@ -1,26 +1,13 @@
 package no.nav.aap.postmottak
 
+import com.fasterxml.jackson.databind.ObjectMapper
 import io.ktor.server.engine.ConnectorType
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
-import kotlinx.coroutines.runBlocking
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
-import no.nav.aap.komponenter.dbconnect.transaction
-import no.nav.aap.postmottak.faktagrunnlag.register.PersonRepository
-import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.JournalpostRepository
-import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.sak.SaksnummerRepository
-import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.sak.Saksvurdering
-import no.nav.aap.postmottak.gateway.DokarkivGateway
-import no.nav.aap.postmottak.journalpostogbehandling.behandling.BehandlingRepository
-import no.nav.aap.postmottak.kontrakt.behandling.TypeBehandling
-import no.nav.aap.postmottak.under18.Under18Repository
-import no.nav.aap.postmottak.test.fakes.TestJournalposter
-import no.nav.aap.postmottak.test.fakes.vedlegg
-import no.nav.aap.postmottak.under18.Under18Søknadsgrunnlag
-import no.nav.aap.postmottak.under18.Under18SamtykkeVurdering
-import no.nav.aap.postmottak.journalpostogbehandling.journalpost.DokumentInfoId
-import com.fasterxml.jackson.databind.ObjectMapper
+import kotlinx.coroutines.runBlocking
 import no.nav.aap.komponenter.config.requiredConfigForKey
+import no.nav.aap.komponenter.dbconnect.transaction
 import no.nav.aap.komponenter.httpklient.httpclient.ClientConfig
 import no.nav.aap.komponenter.httpklient.httpclient.RestClient
 import no.nav.aap.komponenter.httpklient.httpclient.error.DefaultResponseHandler
@@ -30,10 +17,23 @@ import no.nav.aap.komponenter.httpklient.httpclient.request.PostRequest
 import no.nav.aap.komponenter.httpklient.httpclient.tokenprovider.NoTokenTokenProvider
 import no.nav.aap.komponenter.httpklient.httpclient.tokenprovider.OidcToken
 import no.nav.aap.komponenter.httpklient.httpclient.tokenprovider.azurecc.AzureOBOTokenProvider
+import no.nav.aap.postmottak.faktagrunnlag.register.PersonRepository
+import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.JournalpostRepository
+import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.sak.SaksnummerRepository
+import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.sak.Saksvurdering
+import no.nav.aap.postmottak.gateway.DokarkivGateway
+import no.nav.aap.postmottak.journalpostogbehandling.behandling.BehandlingRepository
+import no.nav.aap.postmottak.journalpostogbehandling.journalpost.DokumentInfoId
 import no.nav.aap.postmottak.klient.defaultGatewayProvider
+import no.nav.aap.postmottak.kontrakt.behandling.TypeBehandling
 import no.nav.aap.postmottak.repository.postgresRepositoryRegistry
 import no.nav.aap.postmottak.test.FakeServers
 import no.nav.aap.postmottak.test.Fakes
+import no.nav.aap.postmottak.test.fakes.TestJournalposter
+import no.nav.aap.postmottak.test.fakes.vedlegg
+import no.nav.aap.postmottak.under18.Under18Repository
+import no.nav.aap.postmottak.under18.Under18SamtykkeVurdering
+import no.nav.aap.postmottak.under18.Under18Søknadsgrunnlag
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
@@ -44,9 +44,9 @@ import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
+import java.nio.charset.StandardCharsets
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import java.nio.charset.StandardCharsets
 import kotlin.test.fail
 
 @Fakes
@@ -112,7 +112,6 @@ class ApiTest {
             dokumenter = listOf(vedlegg("Søknad").copy(dokumentInfoId = DokumentInfoId("482171")))
         }.tilJournalpost()
         val sak = "L1-test"
-        val samtykke = TestJournalposter.leggTil {}.journalpostId()
         initDatasource(dbConfig, SimpleMeterRegistry()).use { db ->
             val under18 = db.transaction {
                 val provider = registre.provider(it)
@@ -121,7 +120,7 @@ class ApiTest {
                 val person = provider.provide<PersonRepository>().finnEllerOpprett(kilde.person.identer())
                 val repository = provider.provide<Under18Repository>()
                 repository.lagreSøknadsgrunnlag(id, Under18Søknadsgrunnlag(person.id, setOf(kilde.journalpostId)))
-                repository.lagreSamtykkevurdering(id, Under18SamtykkeVurdering(true, listOf(samtykke)))
+                repository.lagreSamtykkevurdering(id, Under18SamtykkeVurdering(true))
                 provider.provide<SaksnummerRepository>().lagreSakVurdering(id, Saksvurdering(sak))
                 behandlinger.hent(id)
             }
@@ -134,7 +133,8 @@ class ApiTest {
             }
             val utenKobling = hent("Leser")
             assertEquals(200, utenKobling.statusCode(), utenKobling.body())
-            assertFalse(ObjectMapper().readTree(utenKobling.body()).required("søknader").single().hasNonNull("tilknyttetJournalpostId"))
+            assertFalse(ObjectMapper().readTree(utenKobling.body()).required("søknader")
+                .single().hasNonNull("tilknyttetJournalpostId"))
 
             val ny = gateways.provide<DokarkivGateway>().knyttTilAnnenSak(kilde, sak, "9999")
             val dokument = db.transaction {
@@ -148,9 +148,12 @@ class ApiTest {
                 assertEquals(under18.versjon, json.required("behandling").required("versjon").longValue())
                 val søknad = json.required("søknader").single()
                 assertEquals(ny.referanse, søknad.required("tilknyttetJournalpostId").longValue())
-                assertEquals(dokument.referanse.referanse.toString(), søknad.required("dokumentbehandling").required("referanse").textValue())
+                assertEquals(dokument.referanse.referanse.toString(),
+                    søknad.required("dokumentbehandling").required("referanse").textValue())
+                assertEquals(true, json.required("samtykkevurdering").required("beggeForeldreSamtykket").booleanValue())
+                assertFalse(json.required("samtykkevurdering").has("samtykkeJournalpostIder"))
             }
-            for (skjermet in listOf(ny, samtykke)) {
+            for (skjermet in listOf(kilde.journalpostId, ny)) {
                 FakeServers.journalposterUtenLesetilgang.add(skjermet.referanse)
                 try {
                     val svar = hent("Begrenset${skjermet.referanse}")

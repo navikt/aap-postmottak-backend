@@ -510,22 +510,18 @@ class Flyttest : WithDependencies {
     }
 
     @Test
-    fun `under18 - lagrer samtykkereferansene men knytter bare søknaden til Kelvin-saken`() {
+    fun `under18 - godkjent samtykke knytter bare søknaden til Kelvin-saken`() {
         val behandling = opprettUnder18Behandling(LocalDate.now().minusYears(18).plusWeeks(1))
         val søker = personForBehandling(behandling)
         val samtykke = TestJournalposter.leggTil {
             fnr = søker.aktivIdent().identifikator
             dokumenter = listOf(vedlegg("Samtykke").copy(dokumentInfoId = DokumentInfoId("53001801")))
         }.tilJournalpost()
-        val referanser = listOf(behandling.journalpostId, samtykke.journalpostId)
         behandling.sjekkÅpentAvklaringsbehov(Definisjon.AVKLAR_UNDER18_SAMTYKKE)
-            .løsAvklaringsBehov(AvklarUnder18SamtykkeLøsning(true, referanser.map { it.referanse }))
+            .løsAvklaringsBehov(AvklarUnder18SamtykkeLøsning(true))
 
         verifiserDokumentbehandlingOpprettet(behandling)
-        val vurdering = dataSource.transaction(readOnly = true) {
-            repositoryRegistry.provider(it).provide<Under18Repository>().hentAktivSamtykkevurdering(behandling.id)
-        }
-        assertThat(vurdering?.samtykkeJournalpostIder).isEqualTo(referanser)
+
         assertThat(TestJournalposter.hentTilknyttedeJournalposter(samtykke.hoveddokument.dokumentInfoId))
             .extracting<String> { it.journalpostId }.containsExactly(samtykke.journalpostId.toString())
     }

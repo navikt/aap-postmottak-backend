@@ -113,13 +113,12 @@ class Under18RepositoryImpl(private val connection: DBConnection) : Under18Repos
     override fun lagreSamtykkevurdering(behandlingId: BehandlingId, vurdering: Under18SamtykkeVurdering) {
         val id = connection.executeReturnKey(
             """
-            INSERT INTO under18_samtykkevurdering (begge_foreldre_samtykket, journalpost_ider)
-            VALUES (?, ?)
+            INSERT INTO under18_samtykkevurdering (begge_foreldre_samtykket)
+            VALUES (?)
         """.trimIndent()
         ) {
             setParams {
                 setBoolean(1, vurdering.beggeForeldreSamtykket)
-                setLongArray(2, vurdering.samtykkeJournalpostIder.map { it.referanse })
             }
         }
         erstattGrunnlag(behandlingId, "under18_samtykkegrunnlag", "samtykkevurdering_id", id)
@@ -128,16 +127,13 @@ class Under18RepositoryImpl(private val connection: DBConnection) : Under18Repos
     override fun hentAktivSamtykkevurdering(behandlingId: BehandlingId): Under18SamtykkeVurdering? =
         connection.queryFirstOrNull(
             """
-            SELECT begge_foreldre_samtykket, journalpost_ider FROM under18_samtykkegrunnlag g
+            SELECT begge_foreldre_samtykket FROM under18_samtykkegrunnlag g
             JOIN under18_samtykkevurdering v ON v.id = g.samtykkevurdering_id WHERE g.behandling_id = ? AND g.aktiv
         """.trimIndent()
         ) {
             setParams { setLong(1, behandlingId.id) }
             setRowMapper {
-                Under18SamtykkeVurdering(
-                    it.getBoolean("begge_foreldre_samtykket"),
-                    it.getArray("journalpost_ider", Long::class).map(::JournalpostId)
-                )
+                Under18SamtykkeVurdering(it.getBoolean("begge_foreldre_samtykket"))
             }
         }
 
