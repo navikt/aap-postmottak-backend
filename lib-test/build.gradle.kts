@@ -17,6 +17,7 @@ dependencies {
     implementation(kelvinLibs.jackson.databind)
     implementation(kelvinLibs.jackson.datatype.jsr310)
     implementation(kelvinLibs.bundles.junit)
+    compileOnly(kelvinLibs.testcontainers)
 
     implementation(kelvinLibs.nimbus.jose.jwt)
 }

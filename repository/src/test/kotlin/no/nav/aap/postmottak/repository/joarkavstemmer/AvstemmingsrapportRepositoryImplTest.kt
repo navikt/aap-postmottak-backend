@@ -8,9 +8,11 @@ import no.nav.aap.postmottak.joarkavstemmer.JournalpostAvstemmingsresultat
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AutoClose
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Tag
 import java.time.Instant
 import java.time.LocalDate
 
+@Tag("db")
 class AvstemmingsrapportRepositoryImplTest {
     @AutoClose
     private val dataSource = TestDataSource()
