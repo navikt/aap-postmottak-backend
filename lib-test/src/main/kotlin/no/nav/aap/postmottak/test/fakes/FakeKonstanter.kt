@@ -173,6 +173,14 @@ class TestJournalPostBuilder {
         )
     }
 
+    // Søknad om å beholde AAP under opphold i utlandet (NAV 11-03.07). Digital (NAV_NO) som standard;
+    // sett kanal til en av SKAN_* etter kallet for papirvarianten.
+    fun utenlandsoppholdsøknad() {
+        brevkode = Brevkoder.SØKNAD_OM_AAP_I_UTLANDET
+        digitalSøknad = null
+        dokumenter = null
+    }
+
     fun medUtenlandskOrgnr(orgnr: String = "999999999") {
         avsenderMottaker = null
         fnr = orgnr

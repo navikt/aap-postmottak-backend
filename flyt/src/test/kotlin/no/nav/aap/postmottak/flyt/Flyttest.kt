@@ -42,6 +42,7 @@ import no.nav.aap.postmottak.gateway.Fagsystem
 import no.nav.aap.postmottak.gateway.JournalpostSak
 import no.nav.aap.postmottak.gateway.Journalstatus
 import no.nav.aap.postmottak.hendelse.mottak.BehandlingSattPåVent
+import no.nav.aap.postmottak.journalpostogbehandling.behandling.dokumenter.KanalFraKodeverk
 import no.nav.aap.postmottak.journalpostogbehandling.behandling.Behandling
 import no.nav.aap.postmottak.journalpostogbehandling.behandling.BehandlingId
 import no.nav.aap.postmottak.journalpostogbehandling.behandling.BehandlingRepository
@@ -514,22 +515,18 @@ class Flyttest : WithDependencies {
     }
 
     @Test
-    fun `under18 - lagrer samtykkereferansene men knytter bare søknaden til Kelvin-saken`() {
+    fun `under18 - godkjent samtykke knytter bare søknaden til Kelvin-saken`() {
         val behandling = opprettUnder18Behandling(LocalDate.now().minusYears(18).plusWeeks(1))
         val søker = personForBehandling(behandling)
         val samtykke = TestJournalposter.leggTil {
             fnr = søker.aktivIdent().identifikator
             dokumenter = listOf(vedlegg("Samtykke").copy(dokumentInfoId = DokumentInfoId("53001801")))
         }.tilJournalpost()
-        val referanser = listOf(behandling.journalpostId, samtykke.journalpostId)
         behandling.sjekkÅpentAvklaringsbehov(Definisjon.AVKLAR_UNDER18_SAMTYKKE)
-            .løsAvklaringsBehov(AvklarUnder18SamtykkeLøsning(true, referanser.map { it.referanse }))
+            .løsAvklaringsBehov(AvklarUnder18SamtykkeLøsning(true))
 
         verifiserDokumentbehandlingOpprettet(behandling)
-        val vurdering = dataSource.transaction(readOnly = true) {
-            repositoryRegistry.provider(it).provide<Under18Repository>().hentAktivSamtykkevurdering(behandling.id)
-        }
-        assertThat(vurdering?.samtykkeJournalpostIder).isEqualTo(referanser)
+
         assertThat(TestJournalposter.hentTilknyttedeJournalposter(samtykke.hoveddokument.dokumentInfoId))
             .extracting<String> { it.journalpostId }.containsExactly(samtykke.journalpostId.toString())
     }
@@ -780,6 +777,32 @@ class Flyttest : WithDependencies {
         }
     }
 
+
+    @ParameterizedTest(name = "Full helautomatisk flyt for søknad om AAP i utlandet, kanal {0}")
+    @EnumSource(value = KanalFraKodeverk::class, names = ["NAV_NO", "SKAN_NETS"])
+    fun `Full helautomatisk flyt for søknad om AAP i utlandet på person med kelvin-sak`(kanal: KanalFraKodeverk) {
+        val testPerson = TestPersoner.leggTil {
+            kelvinSak = TestKelvinSak(resultat = ResultatKode.INNVILGET, harRettNåEllerIFramtiden = true)
+        }
+        val journalpostId = TestJournalposter.leggTil {
+            person = testPerson
+            brevkode = Brevkoder.SØKNAD_OM_AAP_I_UTLANDET
+            this.kanal = kanal
+        }.journalpostId()
+
+        val behandlingId = opprettJournalføringsBehandling(journalpostId)
+        triggProsesserBehandling(journalpostId, behandlingId)
+
+        val behandlinger = prøv {
+            val behandlinger = alleBehandlingerForJournalpost(journalpostId)
+            assertThat(behandlinger).hasSizeGreaterThan(1)
+            assertThat(behandlinger).allSatisfy { assertThat(it.status()).isEqualTo(Status.AVSLUTTET) }
+            behandlinger
+        }
+        assertThat(behandlinger.map { it.typeBehandling })
+            .contains(TypeBehandling.Journalføring, TypeBehandling.DokumentHåndtering)
+        assertThat(behandlinger.flatMap { hentAvklaringsbehov(it) }).isEmpty()
+    }
 
     @Test
     fun `kjører en manuell søknad igjennom hele flyten`() {

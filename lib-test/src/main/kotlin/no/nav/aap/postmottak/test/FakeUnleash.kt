@@ -12,6 +12,7 @@ object FakeUnleash : UnleashGateway {
         return when (featureToggle) {
             PostmottakFeature.DummyFeature -> TODO()
             PostmottakFeature.AutomatiskKlageJournalforing -> true
+            PostmottakFeature.AutomatiskJournalforingSoknadUtland -> true
             PostmottakFeature.PostmottakVelgTema -> false
             PostmottakFeature.KantTilKantV1 -> false
             PostmottakFeature.Under18 -> true

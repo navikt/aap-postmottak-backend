@@ -89,7 +89,7 @@ class OpprettUnder18SakStegTest {
             behandlingId, Under18Aldersgrunnlag(fødselsdato, Under18Aldersgruppe.SAMTYKKE)
         )
         under18Repository.lagreSamtykkevurdering(
-            behandlingId, Under18SamtykkeVurdering(beggeForeldreSamtykket = true, samtykkeJournalpostIder = emptyList())
+            behandlingId, Under18SamtykkeVurdering(beggeForeldreSamtykket = true)
         )
         return person to InMemoryBehandlingRepository.hent(behandlingId).flytKontekst()
     }

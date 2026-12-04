@@ -92,6 +92,7 @@ Skriptet beholder jobb-plukking/-ferdigstilling/-opprettelse, steg, resultater, 
 12. Fake-datoer: SAF bruker journalpostens `mottattTid` som `DATO_REGISTRERT`. Standard er 2020-12-01 kl. 10:00 og er stabil ved gjentatte oppslag. Sett `mottattTid` på `TestJournalposter.leggTil { }` når datoen har betydning for testen.
 13. `FlytJobbRepository.hentJobberForSak/ForBehandling` parser jobbtyper gjennom motorens globale `JobbType`-register, som bare fylles når en `Motor` konstrueres. I en klasse uten motor feiler dette med `Key <type> is missing in the map`, eller det går bra hvis en annen klasse kjørte først i samme JVM. Hent jobbene fra `JOBB` med SQL der (mal 4).
 14. `TopologyTestDriver` avviser tom `bootstrap.servers`: gi `StreamsConfig(brokers = "localhost:9092")` en dummyverdi.
+15. Saf-fakeens `when` i `getDokumenter` har grener som deler resultat. Legg en ny brevkode i en egen gren, ikke midt i en liste som faller gjennom: da endrer du svaret for de andre brevkodene uten at noen test merker det.
 
 ## Referanser
 
