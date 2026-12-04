@@ -778,17 +778,9 @@ class Flyttest : WithDependencies {
     }
 
 
-    @Test
-    fun `Full helautomatisk flyt for digital søknad om AAP i utlandet på person med kelvin-sak`() {
-        helautomatiskFlytForSøknadOmAapIUtlandet(KanalFraKodeverk.NAV_NO)
-    }
-
-    @Test
-    fun `Full helautomatisk flyt for søknad om AAP i utlandet på papir på person med kelvin-sak`() {
-        helautomatiskFlytForSøknadOmAapIUtlandet(KanalFraKodeverk.SKAN_NETS)
-    }
-
-    private fun helautomatiskFlytForSøknadOmAapIUtlandet(kanal: KanalFraKodeverk) {
+    @ParameterizedTest(name = "Full helautomatisk flyt for søknad om AAP i utlandet, kanal {0}")
+    @EnumSource(value = KanalFraKodeverk::class, names = ["NAV_NO", "SKAN_NETS"])
+    fun `Full helautomatisk flyt for søknad om AAP i utlandet på person med kelvin-sak`(kanal: KanalFraKodeverk) {
         val testPerson = TestPersoner.leggTil {
             kelvinSak = TestKelvinSak(resultat = ResultatKode.INNVILGET, harRettNåEllerIFramtiden = true)
         }
