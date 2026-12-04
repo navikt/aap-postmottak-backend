@@ -16,6 +16,10 @@ Denne skillen gjelder `aap-postmottak-backend`. Ikke bruk testkommandoer eller m
    `.agents/skills/postmottak-testing/scripts/run-tests.sh <modul> '<testfilter>'`.
    Skriptet støtter flere filtre i samme kall. Test steg direkte med repositorier i minnet og fakes.
    Ved behov kan du kompilere med `./gradlew :<modul>:compileKotlin :<modul>:compileTestKotlin`.
+   Sjekk duplikate Flyway-versjoner: `ls repository/src/main/resources/flyway | sed 's/__.*//' | sort | uniq -d`.
+   Sjekk også versjonen mot oppdatert `main`: `git fetch origin main`, deretter
+   `git ls-tree --name-only origin/main repository/src/main/resources/flyway/ | sed 's|.*/||; s/__.*//' | sort -V | tail -3`.
+   Nye migreringer skal ha høyere versjon enn den siste der. Er versjonen tatt, ta neste ledige.
 3. Kjør hele testsuiten én gang til slutt med `./gradlew test`. Smale tester erstatter ikke denne
    kjøringen: andre testklasser kan konstruere stegene og løserne du har endret.
    Behold Gradles konfigurasjonscache, up-to-date-sjekk og build-cache. Ikke bruk
