@@ -47,6 +47,11 @@ enum class SimulertJournalpostScenario {
 
     ANNET_RELEVANT_DOKUMENT,
 
+    // Tilsvarer TestJournalPostBuilder.utenlandsoppholdsøknad(): digital søknad om AAP under opphold i
+    // utlandet (brevkode NAV 11-03.07, kanal NAV_NO). Digitaliseres automatisk når toggle
+    // AutomatiskJournalforingSoknadUtland er på og ender som SØKNAD_UTENLANDSOPPHOLD i Kelvin.
+    SØKNAD_UTENLANDSOPPHOLD,
+
     // Tilsvarer TestJournalPostBuilder.medUtenlandskOrgnr(). NB: Kelvin krever at journalposter med
     // orgnr som bruker allerede er journalført (se JournalpostInformasjonskrav), så journalpostStatus
     // må settes til JOURNALFOERT for at behandlingen skal gå gjennom flyten uten feil.
@@ -117,6 +122,7 @@ private fun registrerTestJournalpost(request: SimulerJournalpostHendelseRequest)
             SimulertJournalpostScenario.DIGITAL_SØKNAD -> digitalSøknad()
             SimulertJournalpostScenario.PAPIRSØKNAD -> papirsøknad()
             SimulertJournalpostScenario.ANNET_RELEVANT_DOKUMENT -> annetRelevantPapirdokument()
+            SimulertJournalpostScenario.SØKNAD_UTENLANDSOPPHOLD -> utenlandsoppholdsøknad()
             SimulertJournalpostScenario.UTENLANDSK_ORGNR -> medUtenlandskOrgnr()
         }
     }
