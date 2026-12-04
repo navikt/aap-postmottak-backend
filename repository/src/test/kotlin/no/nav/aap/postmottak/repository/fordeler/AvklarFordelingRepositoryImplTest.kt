@@ -10,8 +10,10 @@ import no.nav.aap.postmottak.repository.behandling.BehandlingRepositoryImpl
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AutoClose
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Tag
 import java.time.LocalDateTime
 
+@Tag("db")
 class AvklarFordelingRepositoryImplTest {
 
     @AutoClose

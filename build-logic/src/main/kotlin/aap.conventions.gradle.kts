@@ -40,6 +40,12 @@ testing {
 tasks {
     test {
         useJUnitPlatform()
+        if (providers.gradleProperty("coreTestsOnly").map(String::toBooleanStrict).getOrElse(false)) {
+            useJUnitPlatform {
+                excludeTags("db", "kafka", "flyt")
+            }
+            environment("TESTCONTAINERS_IMAGE_SUBSTITUTOR", "no.nav.aap.postmottak.test.DockerIkkeTillattIKjernetester")
+        }
         maxParallelForks = Runtime.getRuntime().availableProcessors() / 2
         testLogging {
             events("passed", "skipped", "failed")

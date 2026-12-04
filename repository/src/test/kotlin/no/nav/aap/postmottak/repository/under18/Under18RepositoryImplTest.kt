@@ -18,8 +18,10 @@ import no.nav.aap.postmottak.under18.Under18Søknadsgrunnlag
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatIllegalStateException
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Tag
 import java.time.LocalDate
 
+@Tag("db")
 class Under18RepositoryImplTest {
     private val db = TestDataSource()
     private fun nyBehandling(journalpost: JournalpostId) = db.transaction {

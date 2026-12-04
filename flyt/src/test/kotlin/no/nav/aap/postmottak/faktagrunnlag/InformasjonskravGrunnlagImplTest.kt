@@ -16,9 +16,11 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Tag
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 
+@Tag("db")
 class InformasjonskravGrunnlagImplTest {
     private lateinit var dataSource: TestDataSource
 

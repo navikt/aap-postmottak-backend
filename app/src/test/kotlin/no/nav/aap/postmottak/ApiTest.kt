@@ -37,6 +37,7 @@ import no.nav.aap.postmottak.under18.Under18Søknadsgrunnlag
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Tag
 import java.io.BufferedWriter
 import java.io.FileWriter
 import java.io.InputStream
@@ -50,6 +51,7 @@ import kotlin.test.assertFalse
 import kotlin.test.fail
 
 @Fakes
+@Tag("db")
 class ApiTest {
 
     companion object {

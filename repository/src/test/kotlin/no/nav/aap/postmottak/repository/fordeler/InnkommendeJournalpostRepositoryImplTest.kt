@@ -17,10 +17,12 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Tag
 import java.time.LocalDate
 import java.time.LocalDateTime
 import kotlin.random.Random
 
+@Tag("db")
 class InnkommendeJournalpostRepositoryImplTest {
     private lateinit var dataSource: TestDataSource
 
