@@ -38,6 +38,7 @@ fun NormalOpenAPIRoute.under18Api(
     dataSource: DataSource, repositoryRegistry: RepositoryRegistry, gatewayProvider: GatewayProvider
 ) {
     route("/api/behandling/{referanse}/grunnlag/under18") {
+        foreldreansvarApi(dataSource, repositoryRegistry, gatewayProvider)
         authorizedGet<BehandlingsreferansePathParam, Under18Grunnlag>(
             AuthorizationParamPathConfig(
                 journalpostPathParam = JournalpostPathParam(

@@ -17,6 +17,16 @@ internal data class PdlRequest(val query: String, val variables: Variables) {
             variables = Variables(ident = personident),
         )
 
+        fun hentForeldreansvar(personident: String) = PdlRequest(
+            query = FORELDREANSVAR_QUERY.asQuery(),
+            variables = Variables(ident = personident),
+        )
+
+        fun hentForelderPersonopplysninger(personident: String) = PdlRequest(
+            query = FORELDER_PERSONOPPLYSNINGER_QUERY.asQuery(),
+            variables = Variables(ident = personident),
+        )
+
         fun hentAlleIdenterForPerson(ident: String) = PdlRequest(
             query = IDENT_QUERY.asQuery(),
             variables = Variables(ident = ident),
@@ -110,4 +120,62 @@ val GEOGRAFISK_TILKNYTNING_QUERY = $$"""
             gtLand
         }
 }
+""".trimIndent()
+
+val FORELDREANSVAR_QUERY = $$"""
+    query($ident: ID!) {
+        hentPerson(ident: $ident) {
+            foreldreansvar(historikk: false) {
+                ansvar
+                ansvarlig
+                ansvarssubjekt
+                ansvarligUtenIdentifikator {
+                    navn {
+                        fornavn
+                        mellomnavn
+                        etternavn
+                    }
+                }
+            }
+        }
+    }
+""".trimIndent()
+
+val FORELDER_PERSONOPPLYSNINGER_QUERY = $$"""
+    query($ident: ID!) {
+        hentPerson(ident: $ident) {
+            navn(historikk: false) {
+                fornavn
+                mellomnavn
+                etternavn
+            }
+            bostedsadresse(historikk: false) {
+                coAdressenavn
+                vegadresse {
+                    husnummer
+                    husbokstav
+                    adressenavn
+                    tilleggsnavn
+                    postnummer
+                }
+                matrikkeladresse {
+                    tilleggsnavn
+                    postnummer
+                    kommunenummer
+                }
+                utenlandskAdresse {
+                    adressenavnNummer
+                    bygningEtasjeLeilighet
+                    postboksNummerNavn
+                    postkode
+                    bySted
+                    regionDistriktOmraade
+                    landkode
+                }
+                ukjentBosted {
+                    bostedskommune
+                }
+            }
+        }
+    }
 """.trimIndent()
