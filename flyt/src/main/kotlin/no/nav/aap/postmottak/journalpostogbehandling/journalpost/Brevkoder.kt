@@ -16,10 +16,12 @@ enum class Brevkoder(val kode: String, val behandlingstype: String?) {
     SØKNAD_OM_REISESTØNAD_ETTERSENDELSE("NAVe 11-12.05", null),
     ANKE("NAV 90-00.08 A", Behandlingstype.KLAGE.kode),
     KLAGE("NAV 90-00.08 K", Behandlingstype.KLAGE.kode),
+    KLAGE_ANKE("NAV 90-00.08", Behandlingstype.KLAGE.kode),
     ANKE_ETTERSENDELSE("NAVe 90-00.08 A", null),
     KLAGE_ETTERSENDELSE("NAVe 90-00.08 K", null),
     BREV_UTLAND("UTL", Behandlingstype.UTLAND.kode),
     EGENERKLÆRING_AAP_EØS("NAV 11-03.08", Behandlingstype.EU_EØS_PRAKSISENDRING.kode),
+    EGENERKLÆRING_AAP_EØS_ETTERSENDELSE("NAVe 11-03.08", Behandlingstype.EU_EØS_PRAKSISENDRING.kode),
     MELDEKORT("NAV 00-10.02", null),
     MELDEKORT_KORRIGERING("NAV 00-10.03", null),
     ANNEN("ANNEN", null);
@@ -40,6 +42,12 @@ enum class Behandlingstype(val kode: String) {
 }
 
 object BrevkoderHelper {
+    fun finnBehandlingstema(behandlingstema: String?): String =
+        behandlingstema ?: Behandlingstema.AAP.kode
+
+    fun finnBehandlingstype(brevkode: String?): String? =
+        brevkode?.let { Brevkoder.fraKode(it).behandlingstype }
+
     /**
      * Forsøker å mappe brevkode til innsendingstype. Null betyr at
      * man ikke har funnet noen passende innsendingtype.

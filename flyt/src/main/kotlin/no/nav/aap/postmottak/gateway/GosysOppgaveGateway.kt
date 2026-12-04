@@ -19,7 +19,8 @@ interface GosysOppgaveGateway : Gateway {
         personIdent: Ident?,
         beskrivelse: String,
         tildeltEnhetsnr: String?,
-        behandlingstema: String? = null
+        behandlingstema: String? = null,
+        behandlingstype: String? = null
     )
 
     fun opprettFordelingsOppgaveHvisIkkeEksisterer(

@@ -287,8 +287,10 @@ private fun getDokumenter(testJournalpost: TestJournalPost): String {
         // todo, gjør også dette programmerbart
         Brevkoder.ANKE,
         Brevkoder.ANKE_ETTERSENDELSE,
+        Brevkoder.KLAGE_ANKE,
         Brevkoder.BREV_UTLAND,
         Brevkoder.EGENERKLÆRING_AAP_EØS,
+        Brevkoder.EGENERKLÆRING_AAP_EØS_ETTERSENDELSE,
         Brevkoder.MELDEKORT,
         Brevkoder.MELDEKORT_KORRIGERING,
         Brevkoder.ANNEN -> ensøknadogenpdf
