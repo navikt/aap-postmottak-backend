@@ -290,7 +290,7 @@ class DigitaliserDokumentStegTest {
     }
 
     @Test
-    fun `søknad om AAP i utlandet med toggle av reiser manuell digitalisering`() {
+    fun `søknad om AAP i utlandet med toggle av løfter manuell digitalisering`() {
         klargjørUtlandsøknad(toggle = false)
 
         val stegresultat = digitaliserDokumentSteg.utfør(mockk(relaxed = true))
