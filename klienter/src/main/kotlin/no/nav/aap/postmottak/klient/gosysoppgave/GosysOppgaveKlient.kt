@@ -129,7 +129,8 @@ class GosysOppgaveKlient : GosysOppgaveGateway {
         personIdent: Ident?,
         beskrivelse: String,
         tildeltEnhetsnr: String?,
-        behandlingstema: String?
+        behandlingstema: String?,
+        behandlingstype: String?
     ) {
         opprettOppgaveHvisIkkeEksisterer(
             OpprettOppgaveRequest(
@@ -138,6 +139,8 @@ class GosysOppgaveKlient : GosysOppgaveGateway {
                 personident = personIdent?.identifikator,
                 beskrivelse = beskrivelse,
                 tildeltEnhetsnr = tildeltEnhetsnr,
+                behandlingstema = behandlingstema,
+                behandlingstype = behandlingstype,
                 fristFerdigstillelse = finnStandardOppgavefrist()
             )
         )
