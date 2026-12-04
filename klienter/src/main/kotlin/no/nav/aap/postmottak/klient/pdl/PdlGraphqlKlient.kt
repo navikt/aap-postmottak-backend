@@ -9,6 +9,8 @@ import no.nav.aap.komponenter.httpklient.httpclient.post
 import no.nav.aap.komponenter.httpklient.httpclient.request.PostRequest
 import no.nav.aap.komponenter.httpklient.httpclient.tokenprovider.azurecc.AzureM2MTokenProvider
 import no.nav.aap.postmottak.PrometheusProvider
+import no.nav.aap.postmottak.gateway.ForelderPersonopplysninger
+import no.nav.aap.postmottak.gateway.Foreldreansvar
 import no.nav.aap.postmottak.gateway.GeografiskTilknytning
 import no.nav.aap.postmottak.gateway.GeografiskTilknytningOgAdressebeskyttelse
 import no.nav.aap.postmottak.gateway.Navn
@@ -67,6 +69,21 @@ class PdlGraphqlKlient : PersondataGateway {
     override fun hentNavn(personident: String): Navn? {
         val data = hentPerson(personident)
         return data?.navn?.firstOrNull()
+    }
+
+    override fun hentForeldreansvar(personident: String): List<Foreldreansvar> {
+        val data = graphqlQuery(PdlRequest.hentForeldreansvar(personident)).data?.hentPerson
+        return checkNotNull(data?.foreldreansvar) { "Mangler foreldreansvar i svar fra PDL" }
+    }
+
+    override fun hentForelderPersonopplysninger(personident: String): ForelderPersonopplysninger {
+        val data = checkNotNull(
+            graphqlQuery(PdlRequest.hentForelderPersonopplysninger(personident)).data?.hentPerson
+        ) { "Mangler personopplysninger for forelder i svar fra PDL" }
+        return ForelderPersonopplysninger(
+            checkNotNull(data.navn) { "Mangler navn i svar fra PDL" },
+            checkNotNull(data.bostedsadresse) { "Mangler bostedsadresse i svar fra PDL" },
+        )
     }
 
     private fun hentPerson(

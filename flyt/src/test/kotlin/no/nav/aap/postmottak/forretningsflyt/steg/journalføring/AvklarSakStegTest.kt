@@ -27,6 +27,8 @@ import no.nav.aap.postmottak.flyt.steg.FunnetAvklaringsbehov
 import no.nav.aap.postmottak.flyt.steg.StegResultat
 import no.nav.aap.postmottak.gateway.BehandlingsflytSak
 import no.nav.aap.postmottak.gateway.Fagsystem
+import no.nav.aap.postmottak.gateway.ForelderPersonopplysninger
+import no.nav.aap.postmottak.gateway.Foreldreansvar
 import no.nav.aap.postmottak.gateway.Journalstatus
 import no.nav.aap.postmottak.gateway.JournalpostGateway
 import no.nav.aap.postmottak.gateway.Klokke
@@ -456,6 +458,12 @@ class AvklarSakStegTest {
 
             override fun hentAlleIdenterForPerson(ident: String): List<Ident> = error("Ikke brukt i testen")
             override fun hentAdressebeskyttelseOgGeolokasjon(ident: Ident): GeografiskTilknytningOgAdressebeskyttelse =
+                error("Ikke brukt i testen")
+
+            override fun hentForeldreansvar(personident: String): List<Foreldreansvar> =
+                error("Ikke brukt i testen")
+
+            override fun hentForelderPersonopplysninger(personident: String): ForelderPersonopplysninger =
                 error("Ikke brukt i testen")
         }
         val journalpostGateway = object : JournalpostGateway {
