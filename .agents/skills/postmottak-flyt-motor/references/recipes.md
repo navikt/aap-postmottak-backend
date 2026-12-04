@@ -82,6 +82,20 @@ Hold saksbehandlerens svar og resultatet fra informasjonskravet i separate tabel
 3. Koble den i `utledType` (`flyt/BehandlingType.kt`; `when` er uttømmende).
 4. Den som oppretter den: `behandlingRepository.opprettBehandling(journalpostId, type)`, eventuelt `GrunnlagKopierer.overfør`, deretter legge `ProsesserBehandlingJobbUtfører` i køen med `forBehandling(journalpostId, behandlingId)`.
 
+## Legg til en dokumenttype med automatisk journalføring
+
+Spør utvikleren før du skriver kode:
+1. Trenger vi strukturert data fra dokumentet? Hvis ja, skal papir digitaliseres manuelt. Hvis nei (som klage), kan også papir gå maskinelt.
+2. Kan dokumentet komme på papir? Avveiningen er tidsbesparelse mot risiko for at feil som burde stoppet i journalføringen går videre (uleselig skanning, flere personers dokumenter i én journalpost). Be utvikleren bekrefte valget for papir.
+3. Trenger digitaliseringen noe fra sakavklaringen? Hvis ikke, skal den være automatisk også når `AVKLAR_SAK` ble løst manuelt. Flyter og behandlingstyper er uavhengige.
+4. Har hvert nytt felt i kontrakten en som fyller det ut og en som bruker det? Kontrakten er bare-legg-til, så et ubrukt felt blir værende.
+
+Steder å endre, alle bak en ny toggle i `PostmottakFeature` (og i `FakeUnleash`):
+1. `Brevkoder` og `BrevkoderHelper`, `Journalpost.er…()`. Gi funksjonen et navn som beskriver hva den sjekker, ikke kopier `erAutomatisk…`.
+2. `AvklarTemaSteg` (inkludert `kanAvklareMaskinelt` og feilmeldingen), `AvklarSakSteg`, `DigitaliserDokumentSteg`.
+3. Settet av kategorier i `OverleverTilFagsystemSteg`, og `DokumentTilMeldingParser`.
+4. Saf-fakeen, og en `Flyttest` for både digital og papir. Test også den manuelle veien (toggle av, ugyldig journalpost, ingen sak).
+
 ## Legg til en jobb
 
 1. `class MinJobbUtfører(...) : JobbUtfører` med `companion object : ProvidersJobbSpesifikasjon { konstruer(repositoryProvider, gatewayProvider); type; navn; beskrivelse; retries?; cron? }`.
