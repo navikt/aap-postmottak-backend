@@ -15,8 +15,6 @@ import no.nav.aap.postmottak.kontrakt.avklaringsbehov.AVKLAR_UNDER18_SAMTYKKE_KO
 class AvklarUnder18SamtykkeLøsning(
     @param:JsonProperty("beggeForeldreSamtykket", required = true)
     val beggeForeldreSamtykket: Boolean,
-    @param:JsonProperty("samtykkeJournalpostIder")
-    val samtykkeJournalpostIder: List<Long> = emptyList(),
     @param:JsonProperty(
         "behovstype",
         required = true,

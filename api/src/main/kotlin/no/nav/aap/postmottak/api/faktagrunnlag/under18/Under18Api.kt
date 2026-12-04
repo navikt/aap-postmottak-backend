@@ -109,8 +109,7 @@ private suspend fun Under18Grunnlag.medDokumentbehandlinger(
     kanLese: suspend (JournalpostId) -> Boolean,
     hentDokumentbehandling: (JournalpostId) -> Under18BehandlingDto?,
 ): Under18Grunnlag? {
-    val journalposter = søknader.map { it.journalpostId } +
-            samtykkevurdering?.samtykkeJournalpostIder.orEmpty()
+    val journalposter = søknader.map { it.journalpostId }
     return when {
         !journalposter.distinct().all { kanLese(it) } -> null
         saksnummer == null -> this
