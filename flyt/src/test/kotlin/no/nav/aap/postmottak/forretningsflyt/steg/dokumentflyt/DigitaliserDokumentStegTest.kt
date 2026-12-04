@@ -12,6 +12,8 @@ import no.nav.aap.behandlingsflyt.kontrakt.hendelse.dokumenter.SøknadUtenlandso
 import no.nav.aap.komponenter.json.DefaultJsonMapper
 import no.nav.aap.komponenter.type.Periode
 import no.nav.aap.postmottak.journalpostogbehandling.behandling.dokumenter.KanalFraKodeverk
+import no.nav.aap.postmottak.avklaringsbehov.Avklaringsbehov
+import no.nav.aap.postmottak.avklaringsbehov.Avklaringsbehovene
 import no.nav.aap.postmottak.avklaringsbehov.AvklaringsbehovRepository
 import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.JournalpostRepository
 import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.digitalisering.Digitaliseringsvurdering
@@ -24,8 +26,10 @@ import no.nav.aap.postmottak.flyt.steg.Fullført
 import no.nav.aap.postmottak.flyt.steg.FunnetAvklaringsbehov
 import no.nav.aap.postmottak.gateway.DokumentGateway
 import no.nav.aap.postmottak.journalpostogbehandling.behandling.BehandlingId
+import no.nav.aap.postmottak.journalpostogbehandling.flyt.FlytKontekst
 import no.nav.aap.postmottak.journalpostogbehandling.journalpost.Brevkoder
 import no.nav.aap.postmottak.kontrakt.avklaringsbehov.Definisjon
+import no.nav.aap.postmottak.kontrakt.steg.StegType
 import no.nav.aap.postmottak.test.fakes.TestJournalPost
 import no.nav.aap.postmottak.test.fakes.TestJournalposter
 import no.nav.aap.unleash.PostmottakFeature
@@ -261,6 +265,28 @@ class DigitaliserDokumentStegTest {
         assertThat(vurdering.digitalisertManueltGjennomPostmottak).isFalse
         val melding = DefaultJsonMapper.fromJson<SøknadUtenlandsoppholdV0>(vurdering.strukturertDokument!!)
         assertThat(melding.mottattDato).isEqualTo(utlandsøknad().mottattDato)
+    }
+
+    @Test
+    fun `søknad om AAP i utlandet automatisk digitalisering avbryter åpent digitaliseringsbehov`() {
+        klargjørUtlandsøknad()
+        val behandlingId = BehandlingId(1)
+        val kontekst = mockk<FlytKontekst>()
+        every { kontekst.behandlingId } returns behandlingId
+        val åpentAvklaringsbehov = Avklaringsbehov(
+            id = 1,
+            definisjon = Definisjon.DIGITALISER_DOKUMENT,
+            funnetISteg = StegType.DIGITALISER_DOKUMENT
+        )
+        every { avklaringsbehovRepository.hentAvklaringsbehovene(behandlingId) } returns
+            Avklaringsbehovene(avklaringsbehovRepository, behandlingId)
+        every { avklaringsbehovRepository.hent(behandlingId) } returns listOf(åpentAvklaringsbehov)
+        every { avklaringsbehovRepository.endre(any(), any()) } just runs
+
+        val stegresultat = digitaliserDokumentSteg.utfør(kontekst)
+
+        assertEquals(Fullført::class.simpleName, stegresultat::class.simpleName)
+        assertThat(åpentAvklaringsbehov.erÅpent()).isFalse
     }
 
     @Test

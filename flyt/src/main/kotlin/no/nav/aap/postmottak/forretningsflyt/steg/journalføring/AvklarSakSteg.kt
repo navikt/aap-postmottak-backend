@@ -3,6 +3,7 @@ package no.nav.aap.postmottak.forretningsflyt.steg.journalføring
 import no.nav.aap.behandlingsflyt.kontrakt.statistikk.ResultatKode
 import no.nav.aap.komponenter.gateway.GatewayProvider
 import no.nav.aap.lookup.repository.RepositoryProvider
+import no.nav.aap.postmottak.avklaringsbehov.AvklaringsbehovRepository
 import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.JournalpostRepository
 import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.sak.Saksinfo
 import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.sak.SaksnummerRepository
@@ -34,6 +35,7 @@ class AvklarSakSteg(
     private val journalpostRepository: JournalpostRepository,
     private val behandlingsflytClient: BehandlingsflytGateway,
     private val avklarTemaRepository: AvklarTemaRepository,
+    private val avklaringsbehovRepository: AvklaringsbehovRepository,
     private val unleashGateway: UnleashGateway,
     private val under18Journalføring: Under18Journalføring,
 ) : BehandlingSteg {
@@ -49,6 +51,7 @@ class AvklarSakSteg(
                 repositoryProvider.provide(JournalpostRepository::class),
                 gatewayProvider.provide(BehandlingsflytGateway::class),
                 repositoryProvider.provide(AvklarTemaRepository::class),
+                repositoryProvider.provide(AvklaringsbehovRepository::class),
                 gatewayProvider.provide(UnleashGateway::class),
                 Under18Journalføring.konstruer(repositoryProvider, gatewayProvider)
             )
@@ -154,10 +157,18 @@ class AvklarSakSteg(
                         "JournalpostId ${journalpost.journalpostId}, behandlingId $behandlingId."
             )
         }
-        val sak = sakerSomIkkeErTrukket.singleOrNull() ?: return FantAvklaringsbehov(Definisjon.AVKLAR_SAK)
+        val sak = sakerSomIkkeErTrukket.singleOrNull()
 
-        saksnummerRepository.lagreSakVurdering(behandlingId, Saksvurdering(saksnummer = sak.saksnummer, opprettetNy = false))
-        return Fullført
+        return if (sak == null) {
+            FantAvklaringsbehov(Definisjon.AVKLAR_SAK)
+        } else {
+            saksnummerRepository.lagreSakVurdering(
+                behandlingId,
+                Saksvurdering(saksnummer = sak.saksnummer, opprettetNy = false)
+            )
+            avklaringsbehovRepository.hentAvklaringsbehovene(behandlingId).avbrytForSteg(StegType.AVKLAR_SAK)
+            Fullført
+        }
     }
 
     private fun avklarGenerellSakMaskinelt(behandlingId: BehandlingId) {

@@ -155,6 +155,8 @@ class DigitaliserDokumentSteg(
                     digitalisertManueltGjennomPostmottak = false
                 )
             )
+            avklaringsbehovRepository.hentAvklaringsbehovene(kontekst.behandlingId)
+                .avbrytForSteg(StegType.DIGITALISER_DOKUMENT)
             return Fullført
         }
 

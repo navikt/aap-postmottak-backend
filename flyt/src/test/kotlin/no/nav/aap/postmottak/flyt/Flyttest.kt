@@ -802,9 +802,11 @@ class Flyttest : WithDependencies {
         triggProsesserBehandling(journalpostId, behandlingId)
 
         val behandlinger = prøv {
-            alleBehandlingerForJournalpost(journalpostId)
-                .also { b -> require(b.size > 1 && b.all { it.status() == Status.AVSLUTTET }) }
-        }!!
+            val behandlinger = alleBehandlingerForJournalpost(journalpostId)
+            assertThat(behandlinger).hasSizeGreaterThan(1)
+            assertThat(behandlinger).allSatisfy { assertThat(it.status()).isEqualTo(Status.AVSLUTTET) }
+            behandlinger
+        }
         assertThat(behandlinger.map { it.typeBehandling })
             .contains(TypeBehandling.Journalføring, TypeBehandling.DokumentHåndtering)
         assertThat(behandlinger.flatMap { hentAvklaringsbehov(it) }).isEmpty()

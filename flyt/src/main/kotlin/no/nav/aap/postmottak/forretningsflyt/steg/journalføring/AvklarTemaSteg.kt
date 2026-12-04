@@ -100,7 +100,7 @@ class AvklarTemaSteg(
                 log.info("Journalposten med ID ${journalpost.journalpostId} har blitt endret utenfra. Tema er ikke AAP.")
                 avklarTemaMaskinelt(kontekst.behandlingId, TemaVurdering(false, Tema.UKJENT))
                 Fullført
-            } else if (journalpost.erDigitalLegeerklæring() || journalpost.erDigitalSøknad() || journalpost.erDigitaltMeldekort() || erAutomatiskKlage(journalpost) || skalSøknadOmAapIUtlandetAvklaresMaskinelt(journalpost)) {
+            } else if (skalAvklaresMaskinelt(journalpost)) {
                 avklarTemaMaskinelt(kontekst.behandlingId, journalpost)
                 Fullført
             } else {
@@ -123,7 +123,15 @@ class AvklarTemaSteg(
     }
 
     private fun kanAvklareMaskinelt(journalpost: Journalpost): Boolean {
-        return (journalpost.tema != "AAP") || (journalpost.erDigitalLegeerklæring() || journalpost.erDigitalSøknad() || journalpost.erDigitaltMeldekort() || erAutomatiskKlage(journalpost) || skalSøknadOmAapIUtlandetAvklaresMaskinelt(journalpost))
+        return (journalpost.tema != "AAP") || skalAvklaresMaskinelt(journalpost)
+    }
+
+    private fun skalAvklaresMaskinelt(journalpost: Journalpost): Boolean {
+        return journalpost.erDigitalLegeerklæring() ||
+                journalpost.erDigitalSøknad() ||
+                journalpost.erDigitaltMeldekort() ||
+                erAutomatiskKlage(journalpost) ||
+                skalSøknadOmAapIUtlandetAvklaresMaskinelt(journalpost)
     }
 
     private fun erAutomatiskKlage(journalpost: Journalpost): Boolean {
