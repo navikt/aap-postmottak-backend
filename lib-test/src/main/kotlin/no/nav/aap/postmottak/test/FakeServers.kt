@@ -20,6 +20,7 @@ import no.nav.aap.fordeler.arena.ArenaOpprettOppgaveRespons
 import no.nav.aap.komponenter.json.DefaultJsonMapper
 import no.nav.aap.postmottak.gateway.JournalpostSak
 import no.nav.aap.postmottak.gateway.Journalstatus
+import no.nav.aap.postmottak.gateway.Navn
 import no.nav.aap.postmottak.journalpostogbehandling.Ident
 import no.nav.aap.postmottak.klient.arena.BehandleKjoerelisteOgOpprettOppgaveRequest
 import no.nav.aap.postmottak.klient.arena.BehandleKjoerelisteOgOpprettOppgaveResponse
@@ -52,6 +53,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 class FakeServers : AutoCloseable {
     companion object {
         val journalposterUtenLesetilgang = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
+        val personerUtenLesetilgang = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
         fun saksbehandlerToken(navIdent: String): String =
             AzureTokenGen("postmottak", "postmottak").generate(isApp = false, navIdent = navIdent)
@@ -409,8 +411,8 @@ class FakeServers : AutoCloseable {
                 call.respond(TilgangResponse(request.journalpostId !in journalposterUtenLesetilgang))
             }
             post("/tilgang/person") {
-                call.receive<PersonTilgangRequest>()
-                call.respond(TilgangResponse(true))
+                val request = call.receive<PersonTilgangRequest>()
+                call.respond(TilgangResponse(request.personIdent !in personerUtenLesetilgang))
             }
         }
     }
@@ -532,18 +534,21 @@ class FakeServers : AutoCloseable {
     }
 
     private fun genererHentPersonRespons(body: String): String {
-        val fødselsdato = TestPersoner.hentPerson(finnIdentIBody(body))?.fødselsdato?.toLocalDate()
-            ?: LocalDate.of(1990, 1, 1)
+        val person = TestPersoner.hentPerson(finnIdentIBody(body))
+        val fødselsdato = person?.fødselsdato?.toLocalDate() ?: LocalDate.of(1990, 1, 1)
+        val navn = person?.navn ?: Navn("Ola", null, "Normann")
+        if (body.contains("foreldreansvar")) {
+            check(body.contains("foreldreansvar(historikk: false)"))
+        }
+        if (body.contains("bostedsadresse")) {
+            check(body.contains("bostedsadresse(historikk: false)"))
+        }
         return """
             { "data":
             {"hentPerson": {
-                    "navn": [
-                       {
-                         "fornavn": "Ola",
-                         "mellomnavn": null,
-                         "etternavn": "Normann"
-                       }
-                    ],
+                    "navn": ${DefaultJsonMapper.toJson(listOf(navn))},
+                    "foreldreansvar": ${DefaultJsonMapper.toJson(person?.foreldreansvar.orEmpty())},
+                    "bostedsadresse": ${DefaultJsonMapper.toJson(person?.bostedsadresser.orEmpty())},
                     "foedselsdato": [
                         {
                             "foedselsdato": "$fødselsdato",

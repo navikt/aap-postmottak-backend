@@ -16,7 +16,6 @@ import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.sak.Saksnummer
 import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.sak.Saksvurdering
 import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.tema.AvklarTemaRepository
 import no.nav.aap.postmottak.journalpostogbehandling.behandling.dokumenter.KanalFraKodeverk
-import no.nav.aap.postmottak.journalpostogbehandling.behandling.Behandlingsreferanse
 import no.nav.aap.postmottak.journalpostogbehandling.flyt.FlytKontekst
 import no.nav.aap.postmottak.journalpostogbehandling.Ident
 import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.tema.Tema
@@ -27,6 +26,8 @@ import no.nav.aap.postmottak.flyt.steg.FunnetAvklaringsbehov
 import no.nav.aap.postmottak.flyt.steg.StegResultat
 import no.nav.aap.postmottak.gateway.BehandlingsflytSak
 import no.nav.aap.postmottak.gateway.Fagsystem
+import no.nav.aap.postmottak.gateway.ForelderPersonopplysninger
+import no.nav.aap.postmottak.gateway.Foreldreansvar
 import no.nav.aap.postmottak.gateway.Journalstatus
 import no.nav.aap.postmottak.gateway.JournalpostGateway
 import no.nav.aap.postmottak.gateway.Klokke
@@ -41,7 +42,6 @@ import no.nav.aap.postmottak.gateway.GeografiskTilknytningOgAdressebeskyttelse
 import no.nav.aap.postmottak.journalpostogbehandling.behandling.BehandlingId
 import no.nav.aap.postmottak.journalpostogbehandling.journalpost.Brevkoder
 import no.nav.aap.postmottak.journalpostogbehandling.journalpost.DokumentInfoId
-import no.nav.aap.postmottak.journalpostogbehandling.journalpost.Journalpost
 import no.nav.aap.postmottak.klient.behandlingsflyt.BehandlingsflytKlient
 import no.nav.aap.postmottak.kontrakt.avklaringsbehov.Definisjon
 import no.nav.aap.postmottak.kontrakt.behandling.TypeBehandling
@@ -52,9 +52,11 @@ import no.nav.aap.postmottak.test.fakes.InMemoryAvklaringsbehovRepository
 import no.nav.aap.postmottak.test.fakes.InMemoryUnder18Repository
 import no.nav.aap.postmottak.test.fakes.TestJournalPost
 import no.nav.aap.postmottak.test.fakes.TestJournalposter
+import no.nav.aap.postmottak.test.inmemoryrepo.InMemoryAvklarTemaRepository
 import no.nav.aap.postmottak.test.inmemoryrepo.InMemorySaksnummerRepository
 import no.nav.aap.postmottak.test.inmemoryrepo.InMemoryBehandlingRepository
 import no.nav.aap.postmottak.test.inmemoryrepo.InMemoryFlytJobbRepository
+import no.nav.aap.postmottak.test.inmemoryrepo.InMemoryJournalpostRepository
 import no.nav.aap.postmottak.test.inmemoryrepo.InMemoryPersonRepository
 import no.nav.aap.postmottak.under18.Under18Journalføring
 import no.nav.aap.unleash.PostmottakFeature
@@ -332,24 +334,16 @@ class AvklarSakStegTest {
 
     @Test
     fun `søknad om AAP i utlandet avbryter åpent sakbehov når saken avklares automatisk`() {
-        val behandlingId = BehandlingId(System.nanoTime())
         val journalpost = TestJournalPost(brevkode = Brevkoder.SØKNAD_OM_AAP_I_UTLANDET).tilJournalpost()
         val journalpostId = journalpost.journalpostId
-        val journalpostRepository = object : JournalpostRepository {
-            override fun hentHvisEksisterer(behandlingId: BehandlingId) = journalpost
-            override fun hentHvisEksisterer(behandlingsreferanse: Behandlingsreferanse): Journalpost? = null
-            override fun hentHvisEksisterer(journalpostId: JournalpostId) = journalpost
-            override fun lagre(journalpost: Journalpost) = Unit
-        }
-        val avklarTemaRepository = object : AvklarTemaRepository {
-            override fun lagreTemaAvklaring(behandlingId: BehandlingId, vurdering: Boolean, tema: Tema) = Unit
-            override fun hentTemaAvklaring(behandlingId: BehandlingId): TemaVurdering? = null
-        }
+        val behandlingId = InMemoryBehandlingRepository.opprettBehandling(journalpostId, TypeBehandling.Journalføring)
+        InMemoryJournalpostRepository.lagre(journalpost)
+        InMemoryAvklarTemaRepository.lagreTemaAvklaring(behandlingId, true, Tema.AAP)
         val steg = AvklarSakSteg(
             saksnummerRepository = InMemorySaksnummerRepository,
-            journalpostRepository = journalpostRepository,
+            journalpostRepository = InMemoryJournalpostRepository,
             behandlingsflytClient = BehandlingsflytGatewayMock(),
-            avklarTemaRepository = avklarTemaRepository,
+            avklarTemaRepository = InMemoryAvklarTemaRepository,
             avklaringsbehovRepository = InMemoryAvklaringsbehovRepository,
             unleashGateway = FakeUnleash,
             under18Journalføring = under18JournalføringUtenEksterneKall(),
@@ -456,6 +450,12 @@ class AvklarSakStegTest {
 
             override fun hentAlleIdenterForPerson(ident: String): List<Ident> = error("Ikke brukt i testen")
             override fun hentAdressebeskyttelseOgGeolokasjon(ident: Ident): GeografiskTilknytningOgAdressebeskyttelse =
+                error("Ikke brukt i testen")
+
+            override fun hentForeldreansvar(personident: String): List<Foreldreansvar> =
+                error("Ikke brukt i testen")
+
+            override fun hentForelderPersonopplysninger(personident: String): ForelderPersonopplysninger =
                 error("Ikke brukt i testen")
         }
         val journalpostGateway = object : JournalpostGateway {

@@ -25,6 +25,10 @@ interface PersondataGateway: Gateway {
     fun hentAlleIdenterForPerson(ident: String): List<Ident>
 
     fun hentAdressebeskyttelseOgGeolokasjon(ident: Ident): GeografiskTilknytningOgAdressebeskyttelse
+
+    fun hentForeldreansvar(personident: String): List<Foreldreansvar>
+
+    fun hentForelderPersonopplysninger(personident: String): ForelderPersonopplysninger
 }
 
 data class GeografiskTilknytning(
