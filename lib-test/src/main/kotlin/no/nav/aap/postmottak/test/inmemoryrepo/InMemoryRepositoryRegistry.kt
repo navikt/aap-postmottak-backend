@@ -7,6 +7,7 @@ import no.nav.aap.postmottak.test.fakes.InMemoryUnder18Repository
 
 val inMemoryRepositoryRegistry = RepositoryRegistry()
     .register<InMemoryAvklaringsbehovRepository>()
+    .register<InMemoryAvklarTemaRepository>()
     .register<InMemoryBehandlingRepository>()
     .register<InMemoryFlytJobbRepository>()
     .register<InMemoryJournalpostRepository>()
