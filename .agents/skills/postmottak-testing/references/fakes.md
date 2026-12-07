@@ -67,6 +67,7 @@ Snarveier: `TestJournalposter.digitalSøknad()`, `.papirsøknad()`, `.legeerklæ
 | `FakeArenaoppslagGateway` | historikk bare for ident `09876543210`. Faste data for maksdato |
 | `FakeStatistikkGateway` | registrerer hendelser, men `konstruer()` lager en ny instans hver gang, så du kan ikke lese dem tilbake |
 | `InMemoryAvklaringsbehovRepository`, `InMemoryUnder18Repository` (objects) | repositorier i minnet med global tilstand. Ikke kall `clearMemory()`. Bruk unike id-er per test |
+| `inmemoryrepo/inMemoryRepositoryProvider` | deler repository-objektene i `lib-test`. Opprett behandlinger med `InMemoryBehandlingRepository.opprettBehandling`, lagre journalposter med `InMemoryJournalpostRepository.lagre`, styr tema med `InMemoryAvklarTemaRepository.lagreTemaAvklaring` og saker med `InMemorySaksnummerRepository.lagreKelvinSak` / `lagreSakVurdering`. Bruk nye behandlinger og journalpost-id-er per test |
 | `IsolertUnder18Repository` | separat in-memory-repository per `RepositoryProvider`; tilstanden deles ikke mellom providere |
 | `MockConnection().toDBConnection()` | en `DBConnection` der JDBC-kall kaster exception. Bare til å konstruere repositorier du ikke vil kalle |
 | `FødselsnummerGenerator`, `AzureTokenGen` | gyldig fnr for en fødselsdato. Signerte testtokens |

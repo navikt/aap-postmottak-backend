@@ -1,6 +1,9 @@
 package no.nav.aap.postmottak.test.modell
 
 import no.nav.aap.postmottak.faktagrunnlag.register.personopplysninger.Fødselsdato
+import no.nav.aap.postmottak.gateway.Bostedsadresse
+import no.nav.aap.postmottak.gateway.Foreldreansvar
+import no.nav.aap.postmottak.gateway.Navn
 import no.nav.aap.postmottak.journalpostogbehandling.Ident
 import no.nav.aap.postmottak.test.FødselsnummerGenerator
 import java.time.LocalDate
@@ -41,6 +44,9 @@ data class TestPerson(
     val harAktivSakIArena: Boolean = false,
     val harHistorikkIArena: Boolean = false,
     val arenaSak: TestArenaSak? = null,
+    val foreldreansvar: List<Foreldreansvar> = emptyList(),
+    val navn: Navn = Navn("Ola", null, "Normann"),
+    val bostedsadresser: List<Bostedsadresse> = emptyList(),
 ) {
     fun aktivIdent(): Ident = identer.single { it.aktivIdent }
     val aktørId: String get() = "99${aktivIdent().identifikator}"

@@ -22,6 +22,15 @@ import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.JournalpostRep
 import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.sak.SaksnummerRepository
 import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.sak.Saksvurdering
 import no.nav.aap.postmottak.gateway.DokarkivGateway
+import no.nav.aap.postmottak.gateway.Bostedsadresse
+import no.nav.aap.postmottak.gateway.ForelderUtenIdentifikator
+import no.nav.aap.postmottak.gateway.Foreldreansvar
+import no.nav.aap.postmottak.gateway.Matrikkeladresse
+import no.nav.aap.postmottak.gateway.Navn
+import no.nav.aap.postmottak.gateway.UkjentBosted
+import no.nav.aap.postmottak.gateway.UtenlandskAdresse
+import no.nav.aap.postmottak.gateway.Vegadresse
+import no.nav.aap.postmottak.journalpostogbehandling.behandling.Behandling
 import no.nav.aap.postmottak.journalpostogbehandling.behandling.BehandlingRepository
 import no.nav.aap.postmottak.journalpostogbehandling.journalpost.DokumentInfoId
 import no.nav.aap.postmottak.klient.defaultGatewayProvider
@@ -31,6 +40,8 @@ import no.nav.aap.postmottak.test.FakeServers
 import no.nav.aap.postmottak.test.Fakes
 import no.nav.aap.postmottak.test.fakes.TestJournalposter
 import no.nav.aap.postmottak.test.fakes.vedlegg
+import no.nav.aap.postmottak.test.modell.TestPerson
+import no.nav.aap.postmottak.test.modell.TestPersoner
 import no.nav.aap.postmottak.under18.Under18Repository
 import no.nav.aap.postmottak.under18.Under18SamtykkeVurdering
 import no.nav.aap.postmottak.under18.Under18Søknadsgrunnlag
@@ -45,6 +56,7 @@ import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.nio.charset.StandardCharsets
+import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.fail
@@ -105,6 +117,130 @@ class ApiTest {
             postgres.close()
         }
     }
+
+    @Test
+    fun `foreldreansvar viser gjeldende opplysninger fra PDL`() {
+        val forelder = TestPersoner.leggTil(TestPerson(
+            navn = Navn("Kari", null, "Normann"),
+            bostedsadresser = listOf(
+                Bostedsadresse(
+                    coAdressenavn = "c/o Normann",
+                    vegadresse = Vegadresse("4", "B", "Testveien", "Huset", "0001"),
+                ),
+                Bostedsadresse(matrikkeladresse = Matrikkeladresse("Gården", "0002", "0301")),
+                Bostedsadresse(utenlandskAdresse = UtenlandskAdresse(
+                    "Testgatan 2", "Etasje 3", "Postboks 4", "12345", "Stockholm", "Stockholm", "SWE"
+                )),
+                Bostedsadresse(ukjentBosted = UkjentBosted("0301")),
+                Bostedsadresse(),
+            ),
+        ))
+        val barn = TestPersoner.leggTil(TestPerson(foreldreansvar = listOf(
+            Foreldreansvar("mor", forelder.aktivIdent().identifikator, null, null)
+        )))
+        val behandling = opprettUnder18ForPerson(barn)
+
+        val førsteSvar = hentForeldreansvar(behandling.referanse.referanse, "ForeldreansvarLeser")
+        assertEquals(200, førsteSvar.statusCode(), førsteSvar.body())
+        val første = ObjectMapper().readTree(førsteSvar.body()).single()
+        assertEquals("mor", første.required("ansvar").asText())
+        assertEquals("Kari", første.required("navn").required("fornavn").asText())
+        val adresser = første.required("bostedsadresser")
+        assertEquals(5, adresser.size())
+        mapOf(
+            "/0/coAdressenavn" to "c/o Normann",
+            "/0/vegadresse/husnummer" to "4",
+            "/0/vegadresse/husbokstav" to "B",
+            "/0/vegadresse/adressenavn" to "Testveien",
+            "/0/vegadresse/tilleggsnavn" to "Huset",
+            "/0/vegadresse/postnummer" to "0001",
+            "/1/matrikkeladresse/tilleggsnavn" to "Gården",
+            "/1/matrikkeladresse/postnummer" to "0002",
+            "/1/matrikkeladresse/kommunenummer" to "0301",
+            "/2/utenlandskAdresse/adressenavnNummer" to "Testgatan 2",
+            "/2/utenlandskAdresse/bygningEtasjeLeilighet" to "Etasje 3",
+            "/2/utenlandskAdresse/postboksNummerNavn" to "Postboks 4",
+            "/2/utenlandskAdresse/postkode" to "12345",
+            "/2/utenlandskAdresse/bySted" to "Stockholm",
+            "/2/utenlandskAdresse/regionDistriktOmråde" to "Stockholm",
+            "/2/utenlandskAdresse/landkode" to "SWE",
+            "/3/ukjentBosted/bostedskommune" to "0301",
+        ).forEach { (sti, forventet) ->
+            assertEquals(forventet, adresser.at(sti).asText(), sti)
+        }
+        listOf("coAdressenavn", "vegadresse", "matrikkeladresse", "utenlandskAdresse", "ukjentBosted")
+            .forEach { assertFalse(adresser[4].hasNonNull(it), it) }
+
+        TestPersoner.leggTil(barn.copy(foreldreansvar = listOf(
+            Foreldreansvar("felles", forelder.aktivIdent().identifikator, null, null),
+            Foreldreansvar("felles", null, null, ForelderUtenIdentifikator(Navn("Per", null, "Normann"))),
+            Foreldreansvar("mor", null, forelder.aktivIdent().identifikator, null),
+        )))
+        val andreSvar = hentForeldreansvar(behandling.referanse.referanse, "ForeldreansvarLeser")
+        assertEquals(200, andreSvar.statusCode(), andreSvar.body())
+        val andre = ObjectMapper().readTree(andreSvar.body()).toList()
+        assertEquals(2, andre.size)
+        assertEquals(listOf("felles", "felles"), andre.map { it.required("ansvar").asText() })
+        assertEquals("Per", andre.last().required("navn").required("fornavn").asText())
+        initDatasource(dbConfig, SimpleMeterRegistry()).use { db ->
+            val versjon = db.transaction(readOnly = true) {
+                registre.provider(it).provide<BehandlingRepository>().hent(behandling.id).versjon
+            }
+            assertEquals(behandling.versjon, versjon)
+        }
+    }
+
+    @Test
+    fun `foreldreansvar skjuler personopplysninger når lesetilgang til forelder mangler`() {
+        val forelder = TestPersoner.leggTil {}
+        val forelderIdent = forelder.aktivIdent().identifikator
+        val barn = TestPersoner.leggTil(TestPerson(foreldreansvar = listOf(
+            Foreldreansvar("far", forelderIdent, null, null)
+        )))
+        val behandling = opprettUnder18ForPerson(barn)
+        FakeServers.personerUtenLesetilgang.add(forelderIdent)
+        try {
+            val svar = hentForeldreansvar(behandling.referanse.referanse, "BegrensetForeldreansvar$forelderIdent")
+            assertEquals(200, svar.statusCode(), svar.body())
+            val foreldreansvar = ObjectMapper().readTree(svar.body()).single()
+            assertFalse(foreldreansvar.required("harLesetilgang").asBoolean())
+            assertFalse(foreldreansvar.hasNonNull("navn"))
+            assertEquals(0, foreldreansvar.required("bostedsadresser").size())
+            assertFalse(svar.body().contains(forelderIdent))
+        } finally {
+            FakeServers.personerUtenLesetilgang.remove(forelderIdent)
+        }
+        FakeServers.journalposterUtenLesetilgang.add(behandling.journalpostId.referanse)
+        try {
+            val svar = hentForeldreansvar(behandling.referanse.referanse, "IngenForeldreansvarTilgang")
+            assertEquals(403, svar.statusCode(), svar.body())
+        } finally {
+            FakeServers.journalposterUtenLesetilgang.remove(behandling.journalpostId.referanse)
+        }
+    }
+
+    private fun opprettUnder18ForPerson(person: TestPerson): Behandling {
+        val journalpost = TestJournalposter.leggTil { fnr = person.aktivIdent().identifikator }
+        return initDatasource(dbConfig, SimpleMeterRegistry()).use { db ->
+            db.transaction {
+                val repositories = registre.provider(it)
+                val behandlinger = repositories.provide<BehandlingRepository>()
+                val behandlingId = behandlinger.opprettBehandling(journalpost.journalpostId(), TypeBehandling.Under18)
+                val lagretPerson = repositories.provide<PersonRepository>().finnEllerOpprett(person.identer.toList())
+                repositories.provide<Under18Repository>().lagreSøknadsgrunnlag(
+                    behandlingId, Under18Søknadsgrunnlag(lagretPerson.id, setOf(journalpost.journalpostId()))
+                )
+                behandlinger.hent(behandlingId)
+            }
+        }
+    }
+
+    private fun hentForeldreansvar(referanse: UUID, navIdent: String): HttpResponse<String> =
+        HttpClient.newHttpClient().send(
+            HttpRequest.newBuilder(URI("http://localhost:$port/api/behandling/$referanse/grunnlag/under18/foreldreansvar"))
+                .header("Authorization", "Bearer ${FakeServers.saksbehandlerToken(navIdent)}").GET().build(),
+            HttpResponse.BodyHandlers.ofString()
+        )
 
     @Test
     fun `Under18 viser dokumentbehandlingen uten å endre versjon og avviser hele svaret ved manglende tilgang`() {
