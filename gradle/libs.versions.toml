@@ -1,5 +1,5 @@
 [versions]
-komponenter = "2.0.185"
+komponenter = "3.0.7"
 tilgang = "1.0.247"
 arenaoppslag = "0.7.42"
 behandlingsflyt = "0.0.687"
