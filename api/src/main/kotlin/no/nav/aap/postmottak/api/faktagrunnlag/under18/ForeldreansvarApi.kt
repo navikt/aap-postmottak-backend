@@ -49,6 +49,7 @@ internal fun NormalOpenAPIRoute.foreldreansvarApi(
                     person.identer().map { it.identifikator }.toSet(),
                     person.aktivIdent().identifikator,
                     gatewayProvider.provide(),
+                    // Her kunne vi muligens brukt getGrunnlag à la behandlingsflyt
                     kanLesePerson = { ident ->
                         TilgangGateway.harTilgangTilPerson(
                             PersonTilgangRequest(ident, operasjon = Operasjon.SE),
