@@ -36,6 +36,12 @@ data class Journalpost(
         }
     }
 
+    fun erSøknadOmAapIUtlandet(): Boolean {
+        return dokumenter.any {
+            it.brevkode == Brevkoder.SØKNAD_OM_AAP_I_UTLANDET.kode
+        }
+    }
+
     val kategori: InnsendingType?
         get() = when {
             erSøknad() -> InnsendingType.SØKNAD

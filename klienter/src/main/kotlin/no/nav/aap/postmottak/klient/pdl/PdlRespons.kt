@@ -1,5 +1,7 @@
 package no.nav.aap.postmottak.klient.pdl
 
+import no.nav.aap.postmottak.gateway.Bostedsadresse
+import no.nav.aap.postmottak.gateway.Foreldreansvar
 import no.nav.aap.postmottak.gateway.GeografiskTilknytning
 import no.nav.aap.postmottak.gateway.Gradering
 import no.nav.aap.postmottak.gateway.Identifikasjonsnummer
@@ -36,7 +38,9 @@ data class PdlPerson(
 data class HentPersonResult(
     val navn: List<Navn>? = null,
     val foedselsdato: List<Fødselsdato>? = null,
-    val adressebeskyttelse: List<Gradering>? = null
+    val adressebeskyttelse: List<Gradering>? = null,
+    val foreldreansvar: List<Foreldreansvar>? = null,
+    val bostedsadresse: List<Bostedsadresse>? = null,
 )
 
 data class Fødselsdato(val foedselsdato: LocalDate?, val metadata: HistoriskMetadata)

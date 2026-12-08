@@ -38,6 +38,7 @@ fun NormalOpenAPIRoute.under18Api(
     dataSource: DataSource, repositoryRegistry: RepositoryRegistry, gatewayProvider: GatewayProvider
 ) {
     route("/api/behandling/{referanse}/grunnlag/under18") {
+        foreldreansvarApi(dataSource, repositoryRegistry, gatewayProvider)
         authorizedGet<BehandlingsreferansePathParam, Under18Grunnlag>(
             AuthorizationParamPathConfig(
                 journalpostPathParam = JournalpostPathParam(
@@ -109,8 +110,7 @@ private suspend fun Under18Grunnlag.medDokumentbehandlinger(
     kanLese: suspend (JournalpostId) -> Boolean,
     hentDokumentbehandling: (JournalpostId) -> Under18BehandlingDto?,
 ): Under18Grunnlag? {
-    val journalposter = søknader.map { it.journalpostId } +
-            samtykkevurdering?.samtykkeJournalpostIder.orEmpty()
+    val journalposter = søknader.map { it.journalpostId }
     return when {
         !journalposter.distinct().all { kanLese(it) } -> null
         saksnummer == null -> this

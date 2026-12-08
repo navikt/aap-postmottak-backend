@@ -55,8 +55,8 @@ class OpprettUnder18DokumentbehandlingerSteg(
     }
 
     override fun utfør(kontekst: FlytKontekst): StegResultat {
-        val sak = saker.hentSakVurdering(kontekst.behandlingId)?.saksnummer
-        if (sak == null) {
+        val saksnummer = saker.hentSakVurdering(kontekst.behandlingId)?.saksnummer
+        if (saksnummer == null) {
             check(under18Repository.hentSøknadsavklaring(kontekst.behandlingId)?.søkerVilFortsette == false) {
                 "Mangler Kelvin-sak for ${kontekst.behandlingId}"
             }
@@ -70,7 +70,7 @@ class OpprettUnder18DokumentbehandlingerSteg(
         check(kilder.all { it.status == Journalstatus.JOURNALFOERT }) { "Søknaden er ikke ferdigstilt" }
         kilder.sortedWith(compareBy(
             { it.mottattTid ?: it.mottattDato.atStartOfDay() }, { it.journalpostId.referanse }
-        )).forEach { kilde -> opprettDokumentbehandling(finnEllerKnyttTil(kilde, sak), sak) }
+        )).forEach { kilde -> opprettDokumentbehandling(finnEllerKnyttTil(kilde, saksnummer), saksnummer) }
         return Fullført
     }
 

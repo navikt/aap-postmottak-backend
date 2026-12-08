@@ -78,7 +78,8 @@ class OverleverTilFagsystemSteg(
                 InnsendingType.SØKNAD,
                 InnsendingType.LEGEERKLÆRING,
                 InnsendingType.MELDEKORT,
-                InnsendingType.KLAGE
+                InnsendingType.KLAGE,
+                InnsendingType.SØKNAD_UTENLANDSOPPHOLD
             ) && (digitaliseringsvurdering.kategori != InnsendingType.LEGEERKLÆRING || tillaterAutomatiskLegeerklæring)
         ) {
             val skalOverleveresTilKelvin = when {

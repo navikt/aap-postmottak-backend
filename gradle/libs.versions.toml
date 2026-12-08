@@ -1,8 +1,8 @@
 [versions]
-komponenter = "2.0.185"
+komponenter = "3.0.7"
 tilgang = "1.0.247"
-arenaoppslag = "0.7.40"
-behandlingsflyt = "0.0.686"
+arenaoppslag = "0.7.42"
+behandlingsflyt = "0.0.687"
 
 [libraries]
 ktor-openapi-gen = { module = "no.nav.aap.kelvin:ktor-openapi-generator", version.ref = "komponenter" }

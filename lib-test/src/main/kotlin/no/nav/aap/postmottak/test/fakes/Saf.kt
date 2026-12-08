@@ -271,6 +271,29 @@ private fun getDokumenter(testJournalpost: TestJournalPost): String {
 
     val ensøknadogenpdf = hoveddokumentMedPdfVedlegg(Brevkoder.SØKNAD.kode)
 
+    val erPapir = testJournalpost.kanal in listOf(
+        KanalFraKodeverk.SKAN_IM,
+        KanalFraKodeverk.SKAN_PEN,
+        KanalFraKodeverk.SKAN_NETS
+    )
+    val søknadOmAapIUtlandet = """
+        {
+            "tittel": "Søknad om å beholde AAP under opphold i utlandet",
+            "dokumentInfoId": "45426854353",
+            "brevkode": "${Brevkoder.SØKNAD_OM_AAP_I_UTLANDET.kode}",
+            "dokumentvarianter": [
+            {
+                "variantformat": "${if (erPapir) "ARKIV" else "ORIGINAL"}",
+                "filtype": "${if (erPapir) "PDF" else "JSON"}"
+            }
+            ]
+        }
+    """
+
+    if (testJournalpost.brevkode == Brevkoder.SØKNAD_OM_AAP_I_UTLANDET) {
+        return søknadOmAapIUtlandet
+    }
+
     if (testJournalpost.kanal == KanalFraKodeverk.SKAN_NETS && testJournalpost.brevkode != Brevkoder.KLAGE_ANKE) {
         return ensøknadogenpdf
     }
@@ -287,6 +310,7 @@ private fun getDokumenter(testJournalpost: TestJournalPost): String {
         Brevkoder.KLAGE_ETTERSENDELSE -> klage
 
         Brevkoder.KLAGE_ANKE -> hoveddokumentMedPdfVedlegg(testJournalpost.brevkode.kode)
+        Brevkoder.SØKNAD_OM_AAP_I_UTLANDET -> søknadOmAapIUtlandet
 
         // todo, gjør også dette programmerbart
         Brevkoder.ANKE,
