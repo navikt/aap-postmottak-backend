@@ -5,6 +5,7 @@ import io.micrometer.prometheusmetrics.PrometheusMeterRegistry
 import no.nav.aap.postmottak.PrometheusProvider
 import no.nav.aap.postmottak.journalpostogbehandling.Ident
 import no.nav.aap.postmottak.test.Fakes
+import no.nav.aap.postmottak.test.fakes.GosysOppgaver
 import no.nav.aap.postmottak.test.fakes.TestJournalposter
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
@@ -54,6 +55,42 @@ class GosysOppgaveKlientTest {
             "YOLO"
         )
         gosysOppgaveKlient.opprettFordelingsOppgaveHvisIkkeEksisterer(journalpostId, "YOLO", null, "YOLO")
+    }
+
+    @Test
+    fun `sender behandlingstema og behandlingstype i journalføringsoppgaven`() {
+        val journalpostId = TestJournalposter.leggTil().journalpostId()
+
+        gosysOppgaveKlient.opprettJournalføringsOppgaveHvisIkkeEksisterer(
+            journalpostId = journalpostId,
+            personIdent = null,
+            beskrivelse = "Journalføring",
+            tildeltEnhetsnr = "4491",
+            behandlingstema = "ab0339",
+            behandlingstype = "ae0106"
+        )
+
+        val oppgave = GosysOppgaver.opprettedeOppgaver[journalpostId.toString()]
+        assertThat(oppgave).isNotNull()
+        assertThat(oppgave?.behandlingstema).isEqualTo("ab0339")
+        assertThat(oppgave?.behandlingstype).isEqualTo("ae0106")
+    }
+
+    @Test
+    fun `oppretter journalføringsoppgave uten behandlingstema og behandlingstype når de ikke er angitt`() {
+        val journalpostId = TestJournalposter.leggTil().journalpostId()
+
+        gosysOppgaveKlient.opprettJournalføringsOppgaveHvisIkkeEksisterer(
+            journalpostId = journalpostId,
+            personIdent = null,
+            beskrivelse = "Journalføring",
+            tildeltEnhetsnr = null
+        )
+
+        val oppgave = GosysOppgaver.opprettedeOppgaver[journalpostId.toString()]
+        assertThat(oppgave).isNotNull()
+        assertThat(oppgave?.behandlingstema).isNull()
+        assertThat(oppgave?.behandlingstype).isNull()
     }
 
     @Test

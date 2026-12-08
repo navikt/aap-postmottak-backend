@@ -19,6 +19,7 @@ import no.nav.aap.postmottak.gateway.Oppgavetype
 import no.nav.aap.postmottak.journalpostogbehandling.Ident
 import no.nav.aap.postmottak.journalpostogbehandling.behandling.BehandlingRepository
 import no.nav.aap.postmottak.journalpostogbehandling.behandling.dokumenter.KanalFraKodeverk
+import no.nav.aap.postmottak.journalpostogbehandling.journalpost.BrevkoderHelper.finnBehandlingstypeForGosys
 import no.nav.aap.postmottak.kontrakt.journalpost.JournalpostId
 import no.nav.aap.postmottak.ubehandledeJournalposterCounter
 import org.slf4j.LoggerFactory
@@ -165,7 +166,7 @@ class JoarkAvstemmer(
                     personIdent = ident?.let(::Ident),
                     beskrivelse = "Automatisk gjenopprettet oppgave",
                     tildeltEnhetsnr = tildeltEnhetsnr(journalpost.journalforendeEnhet),
-                    behandlingstema = journalpost.behandlingstema,
+                    behandlingstype = finnBehandlingstypeForGosys(uthentet.dokumenter.firstOrNull()?.brevkode),
                 )
             } catch (e: BadRequestHttpResponsException) {
                 try {

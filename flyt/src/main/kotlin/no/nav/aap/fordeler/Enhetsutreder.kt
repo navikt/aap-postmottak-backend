@@ -8,7 +8,8 @@ import no.nav.aap.postmottak.gateway.GeografiskTilknytningType
 import no.nav.aap.postmottak.gateway.Oppgavetype
 import no.nav.aap.postmottak.gateway.PersondataGateway
 import no.nav.aap.postmottak.journalpostogbehandling.journalpost.Behandlingstema
-import no.nav.aap.postmottak.journalpostogbehandling.journalpost.Brevkoder
+import no.nav.aap.postmottak.journalpostogbehandling.journalpost.BrevkoderHelper.finnBehandlingstema
+import no.nav.aap.postmottak.journalpostogbehandling.journalpost.BrevkoderHelper.finnBehandlingstype
 import no.nav.aap.postmottak.journalpostogbehandling.journalpost.Journalpost
 import no.nav.aap.postmottak.journalpostogbehandling.journalpost.Person
 import org.slf4j.LoggerFactory
@@ -43,8 +44,8 @@ class Enhetsutreder(
             geografiskTilknytning = personAttributter.geografiskTilknytning,
             diskresjonskode = personAttributter.diskresjonskode,
             erNavansatt = personAttributter.erNavansatt,
-            behandlingstema = finnBehandlingstema(journalpost),
-            behandlingstype = finnBehandlingstype(journalpost),
+            behandlingstema = finnBehandlingstema(journalpost.behandlingstema),
+            behandlingstype = finnBehandlingstype(journalpost.hoveddokumentbrevkode),
             oppgavetype = Oppgavetype.JOURNALFØRING
         ).also {
             log.info("Fant enhet $it for journalpost ${journalpost.journalpostId}")
@@ -84,16 +85,6 @@ class Enhetsutreder(
         val erNavansatt = nomKlient.erEgenAnsatt(person.aktivIdent())
 
         return PersonAttributter(geografiskTilknytning, diskresjonskode, erNavansatt)
-    }
-
-    // TODO: Sjekk om vi må hente behandlingstema fra kodeverk
-    private fun finnBehandlingstema(journalpost: Journalpost): String {
-        return journalpost.behandlingstema ?: Behandlingstema.AAP.kode
-    }
-
-    // TODO: Sjekk om vi må hente behandlingstype fra kodeverk
-    private fun finnBehandlingstype(journalpost: Journalpost): String? {
-        return Brevkoder.fraKode(journalpost.hoveddokumentbrevkode).behandlingstype
     }
 
     private fun erNavEnhetAktiv(navEnhet: NavEnhet): Boolean {

@@ -263,7 +263,7 @@ class JoarkAvstemmerTest {
 
         verify(exactly = 1) {
             gosysOppgaveGateway.opprettJournalføringsOppgaveHvisIkkeEksisterer(
-                any(), any(), any(), any(), "AAP"
+                any(), any(), any(), "FFFF", null
             )
         }
 
