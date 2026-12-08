@@ -10,8 +10,7 @@ import no.nav.aap.motor.ProvidersJobbSpesifikasjon
 import no.nav.aap.postmottak.PrometheusProvider
 import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.JournalpostService
 import no.nav.aap.postmottak.gateway.GosysOppgaveGateway
-import no.nav.aap.postmottak.journalpostogbehandling.journalpost.BrevkoderHelper.finnBehandlingstema
-import no.nav.aap.postmottak.journalpostogbehandling.journalpost.BrevkoderHelper.finnBehandlingstype
+import no.nav.aap.postmottak.journalpostogbehandling.journalpost.BrevkoderHelper.finnBehandlingstypeForGosys
 import no.nav.aap.postmottak.journalpostogbehandling.journalpost.Journalpost
 import no.nav.aap.postmottak.retriesExceeded
 import org.slf4j.LoggerFactory
@@ -56,8 +55,7 @@ class ManuellJournalføringJobbUtfører(
                 kontekst.ident,
                 kontekst.hoveddokumenttittel,
                 kontekst.navEnhet,
-                behandlingstema = finnBehandlingstema(journalpost.behandlingstema),
-                behandlingstype = finnBehandlingstype(journalpost.hoveddokumentbrevkode)
+                behandlingstype = finnBehandlingstypeForGosys(journalpost.hoveddokumentbrevkode)
             )
         } else {
             log.info("Oppretter fordelingsoppgave for journalpost med id ${kontekst.journalpostId}.")

@@ -66,14 +66,14 @@ class GosysOppgaveKlientTest {
             personIdent = null,
             beskrivelse = "Journalføring",
             tildeltEnhetsnr = "4491",
-            behandlingstema = "ab0014",
-            behandlingstype = "ae0058"
+            behandlingstema = "ab0339",
+            behandlingstype = "ae0106"
         )
 
         val oppgave = GosysOppgaver.opprettedeOppgaver[journalpostId.toString()]
         assertThat(oppgave).isNotNull()
-        assertThat(oppgave?.behandlingstema).isEqualTo("ab0014")
-        assertThat(oppgave?.behandlingstype).isEqualTo("ae0058")
+        assertThat(oppgave?.behandlingstema).isEqualTo("ab0339")
+        assertThat(oppgave?.behandlingstype).isEqualTo("ae0106")
     }
 
     @Test
