@@ -62,11 +62,10 @@ class Under18FødselsdatoInformasjonskrav(
     override fun oppdater(input: Input, registerdata: Registerdata, kontekst: FlytKontekst): Informasjonskrav.Endret {
         val fødselsdato = registerdata.fødselsdato
         val tidligere = under18Repository.hentAldersgrunnlag(kontekst.behandlingId)
-        val svar = under18Repository.hentSøknadsavklaring(kontekst.behandlingId)?.fylt17ÅrOg9Måneder
         val aldersgruppe = if (saker.hentSakVurdering(kontekst.behandlingId)?.saksnummer != null) {
             checkNotNull(tidligere) { "Mangler aldersgrunnlag for opprettet Kelvin-sak" }.aldersgruppe
         } else {
-            Under18Aldersgruppe.vurder(fødselsdato, input.vurderingsdato, svar)
+            Under18Aldersgruppe.vurder(fødselsdato, input.vurderingsdato)
         }
         val grunnlag = Under18Aldersgrunnlag(fødselsdato, aldersgruppe)
         if (grunnlag == tidligere) return IKKE_ENDRET

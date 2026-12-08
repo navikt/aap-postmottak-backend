@@ -12,15 +12,11 @@ enum class Under18Søknadssituasjon {
  * for en for ung søker fra svaret på om en søker som har fylt 18 år, vil fortsette.
  */
 data class Under18Søknadsavklaring(
-    val situasjon: Under18Søknadssituasjon?,
+    val situasjon: Under18Søknadssituasjon,
     val søkerVilFortsette: Boolean?,
-    val fylt17ÅrOg9Måneder: Boolean? = null,
 ) {
     init {
-        if (situasjon == null && (søkerVilFortsette != null || fylt17ÅrOg9Måneder == null)) {
-            throw UgyldigForespørselException("Oppgi hvilken søknadssituasjon som er avklart.")
-        }
-        if (situasjon != null && søkerVilFortsette == null) {
+        if (søkerVilFortsette == null) {
             throw UgyldigForespørselException("Oppgi om søknaden skal fortsette.")
         }
         if (situasjon == Under18Søknadssituasjon.SØKER_FOR_UNG && søkerVilFortsette == true) {

@@ -21,7 +21,6 @@ class AvklarUnder18SøknadLøsning(
         required = true,
         defaultValue = AVKLAR_UNDER18_SØKNAD_KODE
     ) val behovstype: String = AVKLAR_UNDER18_SØKNAD_KODE,
-    val fylt17ÅrOg9Måneder: Boolean? = null,
 ) : AvklaringsbehovLøsning {
     override fun løs(
         repositoryProvider: RepositoryProvider,

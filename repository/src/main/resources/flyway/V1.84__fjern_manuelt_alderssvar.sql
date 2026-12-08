@@ -1,0 +1,1 @@
+ALTER TABLE under18_soknadsavklaring DROP COLUMN fylt_17_aar_og_9_maaneder;

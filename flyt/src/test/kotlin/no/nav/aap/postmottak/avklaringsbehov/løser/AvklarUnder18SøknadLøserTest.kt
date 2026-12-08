@@ -24,6 +24,20 @@ class AvklarUnder18SøknadLøserTest {
     )
 
     @Test
+    fun `søknadsavklaring uten situasjon avvises uten lagring`() {
+        val behandlingId = BehandlingId(UUID.randomUUID().leastSignificantBits)
+        val kontekst = AvklaringsbehovKontekst(
+            SYSTEMBRUKER,
+            FlytKontekst(JournalpostId(behandlingId.id), behandlingId, TypeBehandling.Under18)
+        )
+
+        assertThrows<UgyldigForespørselException> {
+            løser.løs(kontekst, AvklarUnder18SøknadLøsning())
+        }
+        assertThat(InMemoryUnder18Repository.hentSøknadsavklaring(behandlingId)).isNull()
+    }
+
+    @Test
     fun `for ung søker som vil fortsette avvises som ugyldig forespørsel uten lagring`() {
         val behandlingId = BehandlingId(UUID.randomUUID().leastSignificantBits)
         val kontekst = AvklaringsbehovKontekst(
