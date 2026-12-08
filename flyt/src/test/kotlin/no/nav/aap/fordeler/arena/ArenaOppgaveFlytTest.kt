@@ -34,12 +34,15 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.parallel.Execution
 import org.junit.jupiter.api.parallel.ExecutionMode
 import java.time.LocalDate
 
 
 @Fakes
+@Tag("db")
+@Tag("flyt")
 @Execution(ExecutionMode.SAME_THREAD)
 class ArenaOppgaveFlytTest : WithDependencies {
     companion object {
