@@ -17,6 +17,7 @@ import no.nav.aap.postmottak.gateway.JournalpostGateway
 import no.nav.aap.postmottak.gateway.Journalstatus
 import no.nav.aap.postmottak.gateway.SafJournalpost
 import no.nav.aap.postmottak.journalpostogbehandling.Ident
+import no.nav.aap.postmottak.journalpostogbehandling.behandling.dokumenter.KanalFraKodeverk
 import no.nav.aap.postmottak.journalpostogbehandling.journalpost.Brevkoder
 import no.nav.aap.postmottak.journalpostogbehandling.journalpost.Person
 import no.nav.aap.postmottak.joarkavstemmer.JoarkAvstemmer
@@ -25,6 +26,7 @@ import no.nav.aap.postmottak.klient.gosysoppgave.OpprettOppgaveRequest
 import no.nav.aap.postmottak.kontrakt.journalpost.JournalpostId
 import no.nav.aap.postmottak.test.Fakes
 import no.nav.aap.postmottak.test.fakes.GosysOppgaver
+import no.nav.aap.postmottak.test.fakes.TestJournalPost
 import no.nav.aap.postmottak.test.fakes.TestJournalposter
 import no.nav.aap.postmottak.test.fakes.hoveddokument
 import no.nav.aap.postmottak.test.inmemoryrepo.InMemoryBehandlingRepository
@@ -79,6 +81,31 @@ class ManuellJournalføringJobbTest {
     @Test
     fun `generisk klage og anke får klagekode uten behandlingstema`() {
         val oppgave = opprettJournalføringsoppgave("NAV 90-00.08")
+
+        assertThat(oppgave.behandlingstema).isNull()
+        assertThat(oppgave.behandlingstype).isEqualTo("ae0058")
+    }
+
+    @Test
+    fun `generisk klage med standarddokumenter får klagetype`() {
+        val journalpost = TestJournalposter.leggTil {
+            brevkode = Brevkoder.KLAGE_ANKE
+        }
+
+        val oppgave = opprettJournalføringsoppgave(journalpost)
+
+        assertThat(oppgave.behandlingstema).isNull()
+        assertThat(oppgave.behandlingstype).isEqualTo("ae0058")
+    }
+
+    @Test
+    fun `skannet generisk klage med standarddokumenter får klagetype`() {
+        val journalpost = TestJournalposter.leggTil {
+            brevkode = Brevkoder.KLAGE_ANKE
+            kanal = KanalFraKodeverk.SKAN_NETS
+        }
+
+        val oppgave = opprettJournalføringsoppgave(journalpost)
 
         assertThat(oppgave.behandlingstema).isNull()
         assertThat(oppgave.behandlingstype).isEqualTo("ae0058")
@@ -158,10 +185,18 @@ class ManuellJournalføringJobbTest {
     private fun opprettJournalføringsoppgave(
         brevkode: String,
         behandlingstema: String? = null
-    ): OpprettOppgaveRequest {
-        val journalpost = TestJournalposter.leggTil {
+    ): OpprettOppgaveRequest = opprettJournalføringsoppgave(
+        TestJournalposter.leggTil {
             dokumenter = listOf(hoveddokument(brevkode, "Hoveddokument"))
-        }.tilJournalpost().copy(behandlingstema = behandlingstema)
+        },
+        behandlingstema
+    )
+
+    private fun opprettJournalføringsoppgave(
+        testJournalpost: TestJournalPost,
+        behandlingstema: String? = null
+    ): OpprettOppgaveRequest {
+        val journalpost = testJournalpost.tilJournalpost(behandlingstema = behandlingstema)
         val gatewayProvider = defaultGatewayProvider()
         val safGateway = gatewayProvider.provide<JournalpostGateway>()
         val journalpostGateway = object : JournalpostGateway by safGateway {
