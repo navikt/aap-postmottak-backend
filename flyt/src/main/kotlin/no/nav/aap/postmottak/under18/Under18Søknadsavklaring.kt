@@ -19,7 +19,7 @@ data class Under18Søknadsavklaring(
         if (søkerVilFortsette == null) {
             throw UgyldigForespørselException("Oppgi om søknaden skal fortsette.")
         }
-        if (situasjon == Under18Søknadssituasjon.SØKER_FOR_UNG && søkerVilFortsette == true) {
+        if (situasjon == Under18Søknadssituasjon.SØKER_FOR_UNG && søkerVilFortsette) {
             throw UgyldigForespørselException("En søker som er for ung, kan ikke fortsette søknaden")
         }
     }
