@@ -79,14 +79,13 @@ class Under18RepositoryImpl(private val connection: DBConnection) : Under18Repos
     override fun lagreSøknadsavklaring(behandlingId: BehandlingId, avklaring: Under18Søknadsavklaring) {
         val id = connection.executeReturnKey(
             """
-            INSERT INTO under18_soknadsavklaring (situasjon, vil_fortsette, fylt_17_aar_og_9_maaneder)
-            VALUES (?, ?, ?)
+            INSERT INTO under18_soknadsavklaring (situasjon, vil_fortsette)
+            VALUES (?, ?)
         """.trimIndent()
         ) {
             setParams {
                 setEnumName(1, avklaring.situasjon)
                 setBoolean(2, avklaring.søkerVilFortsette)
-                setBoolean(3, avklaring.fylt17ÅrOg9Måneder)
             }
         }
         erstattGrunnlag(behandlingId, "under18_soknadsavklaring_grunnlag", "soknadsavklaring_id", id)
@@ -95,7 +94,7 @@ class Under18RepositoryImpl(private val connection: DBConnection) : Under18Repos
     override fun hentSøknadsavklaring(behandlingId: BehandlingId): Under18Søknadsavklaring? =
         connection.queryFirstOrNull(
             """
-            SELECT situasjon, vil_fortsette, fylt_17_aar_og_9_maaneder
+            SELECT situasjon, vil_fortsette
             FROM under18_soknadsavklaring_grunnlag g JOIN under18_soknadsavklaring v ON v.id = g.soknadsavklaring_id
             WHERE g.behandling_id = ? AND g.aktiv
         """.trimIndent()
@@ -103,9 +102,8 @@ class Under18RepositoryImpl(private val connection: DBConnection) : Under18Repos
             setParams { setLong(1, behandlingId.id) }
             setRowMapper {
                 Under18Søknadsavklaring(
-                    it.getEnumOrNull("situasjon"),
+                    it.getEnum("situasjon"),
                     it.getBooleanOrNull("vil_fortsette"),
-                    it.getBooleanOrNull("fylt_17_aar_og_9_maaneder")
                 )
             }
         }

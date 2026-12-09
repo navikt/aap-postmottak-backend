@@ -29,8 +29,7 @@ class AvklarUnder18SamtykkeLøser(
 
         if (!beggeForeldreSamtykket) {
             val grunnlag = under18Repository.krevAldersgrunnlag(behandlingId)
-            val alderssvar = under18Repository.hentSøknadsavklaring(behandlingId)?.fylt17ÅrOg9Måneder
-            if (Under18Aldersgruppe.vurder(grunnlag.fødselsdato, klokke.dagensDato(), alderssvar) == Under18Aldersgruppe.SAMTYKKE) {
+            if (Under18Aldersgruppe.vurder(grunnlag.fødselsdato, klokke.dagensDato()) == Under18Aldersgruppe.SAMTYKKE) {
                 val vent = Definisjon.VENT_PA_UNDER18_SAMTYKKE
                 avklaringsbehovRepository.hentAvklaringsbehovene(kontekst.kontekst.behandlingId).leggTil(
                     definisjon = vent,

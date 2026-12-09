@@ -9,7 +9,11 @@ import no.nav.aap.komponenter.gateway.GatewayProvider
 import no.nav.aap.komponenter.httpklient.exception.UgyldigForespørselException
 import no.nav.aap.komponenter.repository.RepositoryRegistry
 import no.nav.aap.postmottak.faktagrunnlag.register.personopplysninger.Fødselsdato
+import no.nav.aap.postmottak.gateway.Bostedsadresse
+import no.nav.aap.postmottak.gateway.Foreldreansvar
 import no.nav.aap.postmottak.gateway.Journalstatus
+import no.nav.aap.postmottak.gateway.Navn
+import no.nav.aap.postmottak.gateway.Vegadresse
 import no.nav.aap.postmottak.journalpostogbehandling.behandling.dokumenter.KanalFraKodeverk
 import no.nav.aap.postmottak.mottak.JOARK_TOPIC
 import no.nav.aap.postmottak.mottak.JoarkKafkaHandler
@@ -101,7 +105,7 @@ fun NormalOpenAPIRoute.simulerJournalpostHendelseApi(
     }
 }
 
-private fun registrerTestJournalpost(request: SimulerJournalpostHendelseRequest): TestJournalPost {
+internal fun registrerTestJournalpost(request: SimulerJournalpostHendelseRequest): TestJournalPost {
     return TestJournalposter.leggTil {
         journalpostId = request.journalpostId
         fnr = request.fnr
@@ -112,7 +116,7 @@ private fun registrerTestJournalpost(request: SimulerJournalpostHendelseRequest)
             if (dato.isAfter(LocalDate.now())) {
                 throw UgyldigForespørselException("Fødselsdato kan ikke være i fremtiden.")
             }
-            person = TestPersoner.leggTil(TestPerson(fødselsdato = Fødselsdato(dato)))
+            person = opprettTestperson(dato)
         }
         tema = request.tema
         status = Journalstatus.valueOf(request.journalpostStatus)
@@ -126,6 +130,30 @@ private fun registrerTestJournalpost(request: SimulerJournalpostHendelseRequest)
             SimulertJournalpostScenario.UTENLANDSK_ORGNR -> medUtenlandskOrgnr()
         }
     }
+}
+
+private fun opprettTestperson(fødselsdato: LocalDate): TestPerson {
+    val barn = TestPerson(fødselsdato = Fødselsdato(fødselsdato))
+    val foreldreansvar = if (fødselsdato.plusYears(18).isAfter(LocalDate.now())) {
+        listOf("Kari", "Per").map { fornavn ->
+            val forelder = TestPersoner.leggTil(TestPerson(
+                fødselsdato = Fødselsdato(fødselsdato.minusYears(30)),
+                navn = Navn(fornavn, null, "Normann"),
+                bostedsadresser = listOf(
+                    Bostedsadresse(vegadresse = Vegadresse("4", null, "Testveien", null, "0001"))
+                ),
+            ))
+            Foreldreansvar(
+                ansvar = "felles",
+                ansvarlig = forelder.aktivIdent().identifikator,
+                ansvarssubjekt = barn.aktivIdent().identifikator,
+                ansvarligUtenIdentifikator = null,
+            )
+        }
+    } else {
+        emptyList()
+    }
+    return TestPersoner.leggTil(barn.copy(foreldreansvar = foreldreansvar))
 }
 
 private fun simulerJournalpostHendelse(
