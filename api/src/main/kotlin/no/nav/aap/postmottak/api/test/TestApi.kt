@@ -17,6 +17,7 @@ import no.nav.aap.postmottak.gateway.EgenAnsattGateway
 import no.nav.aap.postmottak.gateway.PersondataGateway
 import no.nav.aap.postmottak.journalpostogbehandling.Ident
 import no.nav.aap.postmottak.journalpostogbehandling.journalpost.Person
+import no.nav.aap.postmottak.kontrakt.behandling.TypeBehandling
 import org.slf4j.LoggerFactory
 import java.time.LocalDateTime
 import java.util.*
@@ -27,7 +28,8 @@ data class BehandlingsListe(
     val journalpostId: String,
     val steg: String,
     val status: String,
-    val opprettet: LocalDateTime
+    val opprettet: LocalDateTime,
+    val typeBehandling: TypeBehandling,
 )
 
 data class FinnEntitetRequest(
@@ -48,7 +50,9 @@ fun NormalOpenAPIRoute.testApi(
             get<Unit, List<BehandlingsListe>> {
                 val response = dataSource.transaction {
                     it.queryList(
-                        """SELECT referanse as ref, steg, behandling.journalpost_id, behandling.OPPRETTET_TID, behandling.status as status FROM BEHANDLING
+                        """SELECT referanse as ref, steg, behandling.journalpost_id,
+                            behandling.OPPRETTET_TID, behandling.status as status, behandling.type
+                            FROM BEHANDLING
                             LEFT JOIN STEG_HISTORIKK ON STEG_HISTORIKK.BEHANDLING_ID = BEHANDLING.ID AND aktiv = true
                             ORDER BY opprettet_tid DESC
                             LIMIT 150
@@ -60,7 +64,8 @@ fun NormalOpenAPIRoute.testApi(
                                 it.getString("journalpost_id"),
                                 it.getString("steg"),
                                 it.getString("status"),
-                                it.getLocalDateTime("OPPRETTET_TID")
+                                it.getLocalDateTime("OPPRETTET_TID"),
+                                it.getEnum("type"),
                             )
                         }
                     }

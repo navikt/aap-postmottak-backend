@@ -2,6 +2,7 @@ package no.nav.aap.postmottak
 
 import com.papsign.ktor.openapigen.model.info.InfoModel
 import com.papsign.ktor.openapigen.route.apiRouting
+import com.papsign.ktor.openapigen.route.path.normal.NormalOpenAPIRoute
 import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
 import io.ktor.http.*
@@ -127,29 +128,13 @@ internal fun Application.server(
 
     val motor = lagMotor(dataSource, repositoryRegistry, gatewayProvider)
     val mottakStream = lagMottakStream(dataSource, repositoryRegistry, gatewayProvider)
-    val påkrevdeRollerMotor = if (Miljø.erProd()) listOf(TeamAap.id) else emptyList()
-    
+
     routing {
         authenticate(IdentityProvider.ENTRA_ID.value) {
             install(NavIdentInterceptor)
 
             apiRouting {
-                behandlingApi(dataSource, repositoryRegistry)
-                flytApi(dataSource, repositoryRegistry, gatewayProvider)
-                avklaringsbehovApi(dataSource, repositoryRegistry, gatewayProvider)
-                dokumentApi(dataSource, repositoryRegistry, gatewayProvider)
-                journalposterApi(dataSource, repositoryRegistry, gatewayProvider)
-                avklarTemaApi(dataSource, repositoryRegistry, gatewayProvider)
-                finnSakApi(dataSource, repositoryRegistry)
-                digitaliseringApi(dataSource, repositoryRegistry, gatewayProvider)
-                under18Api(dataSource, repositoryRegistry, gatewayProvider)
-                overleveringApi(dataSource, repositoryRegistry)
-                motorApi(dataSource, påkrevdeRollerMotor)
-                testApi(dataSource, gatewayProvider)
-                safTestApi(gatewayProvider)
-                dokarkivTestApi(dataSource, repositoryRegistry, gatewayProvider)
-                auditlogApi(dataSource, repositoryRegistry)
-                driftApi(dataSource, repositoryRegistry, gatewayProvider)
+                postmottakApi(dataSource, repositoryRegistry, gatewayProvider)
             }
         }
         actuator(motor, mottakStream)
@@ -179,6 +164,30 @@ internal fun Application.server(
             // Ignorert
         }
     }
+}
+
+internal fun NormalOpenAPIRoute.postmottakApi(
+    dataSource: DataSource,
+    repositoryRegistry: RepositoryRegistry,
+    gatewayProvider: GatewayProvider
+) {
+    val påkrevdeRollerMotor = if (Miljø.erProd()) listOf(TeamAap.id) else emptyList()
+    behandlingApi(dataSource, repositoryRegistry)
+    flytApi(dataSource, repositoryRegistry, gatewayProvider)
+    avklaringsbehovApi(dataSource, repositoryRegistry, gatewayProvider)
+    dokumentApi(dataSource, repositoryRegistry, gatewayProvider)
+    journalposterApi(dataSource, repositoryRegistry, gatewayProvider)
+    avklarTemaApi(dataSource, repositoryRegistry, gatewayProvider)
+    finnSakApi(dataSource, repositoryRegistry)
+    digitaliseringApi(dataSource, repositoryRegistry, gatewayProvider)
+    under18Api(dataSource, repositoryRegistry, gatewayProvider)
+    overleveringApi(dataSource, repositoryRegistry)
+    motorApi(dataSource, påkrevdeRollerMotor)
+    testApi(dataSource, gatewayProvider)
+    safTestApi(gatewayProvider)
+    dokarkivTestApi(dataSource, repositoryRegistry, gatewayProvider)
+    auditlogApi(dataSource, repositoryRegistry)
+    driftApi(dataSource, repositoryRegistry, gatewayProvider)
 }
 
 fun lagMotor(
