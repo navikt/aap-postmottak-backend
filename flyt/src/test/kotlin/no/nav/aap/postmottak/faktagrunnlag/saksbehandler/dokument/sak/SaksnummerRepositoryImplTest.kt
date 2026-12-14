@@ -62,22 +62,20 @@ class SaksnummerRepositoryImplTest {
     }
 
     @Test
-    fun `hent siste saksnummre for behandling`() {
-        val behandlingId =
-            inContext { behandlingRepository.opprettBehandling(JournalpostId(1), TypeBehandling.Journalføring) }
-
-        inContext { saksnummerRepository.lagreKelvinSak(behandlingId, saksinfo) }
-
+    fun `henter siste lagrede rad per saksnummer fra siste oppslag`() {
         inContext {
+            val behandlingId = behandlingRepository.opprettBehandling(JournalpostId(1), TypeBehandling.Journalføring)
+            val sak = saksinfo.first()
+            val oppdatertSak = sak.copy(finnesÅpenBehandling = false)
+            val nySak = sak.copy(saksnummer = "sak: 3")
+            saksnummerRepository.lagreKelvinSak(behandlingId, saksinfo)
             saksnummerRepository.lagreKelvinSak(
                 behandlingId,
-                saksinfo + Saksinfo("Sak: 3", getPeriode(), harRettNåEllerIFramtiden = null)
+                listOf(sak, nySak, oppdatertSak),
             )
-        }
 
-        inContext {
-            val saker = saksnummerRepository.hentKelvinSaker(behandlingId)
-            assertThat(saker).size().isEqualTo(3)
+            assertThat(saksnummerRepository.hentKelvinSaker(behandlingId))
+                .containsExactlyInAnyOrder(oppdatertSak, nySak)
         }
     }
 
@@ -159,10 +157,12 @@ class SaksnummerRepositoryImplTest {
         inContext {
             val fraBehandling = behandlingRepository.opprettBehandling(journalpostId, TypeBehandling.Journalføring)
             val tilBehandling = behandlingRepository.opprettBehandling(journalpostId, TypeBehandling.DokumentHåndtering)
-            saksnummerRepository.lagreKelvinSak(fraBehandling, saksinfo)
+            val oppdatertSak = saksinfo.first().copy(finnesÅpenBehandling = false)
+            saksnummerRepository.lagreKelvinSak(fraBehandling, saksinfo + oppdatertSak)
             saksnummerRepository.kopier(fraBehandling, tilBehandling)
 
-            assertThat(saksnummerRepository.hentKelvinSaker(tilBehandling)).isEqualTo(saksinfo)
+            assertThat(saksnummerRepository.hentKelvinSaker(tilBehandling))
+                .containsExactlyInAnyOrder(oppdatertSak, saksinfo.last())
         }
     }
 

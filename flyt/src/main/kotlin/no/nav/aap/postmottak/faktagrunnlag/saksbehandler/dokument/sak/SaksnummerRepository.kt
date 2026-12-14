@@ -16,6 +16,7 @@ data class JournalpostPåSak(
 )
 
 interface SaksnummerRepository: Repository {
+    /** Henter siste lagrede rad per saksnummer fra siste oppslag for behandlingen. */
     fun hentKelvinSaker(behandlingId: BehandlingId): List<Saksinfo>
     fun lagreKelvinSak(
         behandlingId: BehandlingId,
