@@ -1,21 +1,10 @@
 package no.nav.aap.postmottak
 
-import io.ktor.server.engine.ConnectorType
-import io.ktor.server.engine.embeddedServer
-import io.ktor.server.netty.Netty
+import io.ktor.server.engine.*
+import io.ktor.server.netty.*
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import kotlinx.coroutines.runBlocking
-import no.nav.aap.komponenter.config.requiredConfigForKey
 import no.nav.aap.komponenter.dbconnect.transaction
-import no.nav.aap.komponenter.httpklient.httpclient.ClientConfig
-import no.nav.aap.komponenter.httpklient.httpclient.RestClient
-import no.nav.aap.komponenter.httpklient.httpclient.error.DefaultResponseHandler
-import no.nav.aap.komponenter.httpklient.httpclient.post
-import no.nav.aap.komponenter.httpklient.httpclient.request.GetRequest
-import no.nav.aap.komponenter.httpklient.httpclient.request.PostRequest
-import no.nav.aap.komponenter.httpklient.httpclient.tokenprovider.NoTokenTokenProvider
-import no.nav.aap.komponenter.httpklient.httpclient.tokenprovider.OidcToken
-import no.nav.aap.komponenter.httpklient.httpclient.tokenprovider.azurecc.AzureOBOTokenProvider
 import no.nav.aap.komponenter.json.DefaultJsonMapper
 import no.nav.aap.postmottak.api.faktagrunnlag.dokument.JournalposterRespons
 import no.nav.aap.postmottak.api.faktagrunnlag.under18.BostedsadresseDto
@@ -30,8 +19,8 @@ import no.nav.aap.postmottak.faktagrunnlag.register.PersonRepository
 import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.JournalpostRepository
 import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.sak.SaksnummerRepository
 import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.sak.Saksvurdering
-import no.nav.aap.postmottak.gateway.DokarkivGateway
 import no.nav.aap.postmottak.gateway.Bostedsadresse
+import no.nav.aap.postmottak.gateway.DokarkivGateway
 import no.nav.aap.postmottak.gateway.ForelderUtenIdentifikator
 import no.nav.aap.postmottak.gateway.Foreldreansvar
 import no.nav.aap.postmottak.gateway.Matrikkeladresse
@@ -62,20 +51,15 @@ import no.nav.aap.postmottak.under18.Under18Søknadsgrunnlag
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
-import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Tag
-import java.io.BufferedWriter
-import java.io.FileWriter
-import java.io.InputStream
+import org.junit.jupiter.api.Test
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
-import java.nio.charset.StandardCharsets
-import java.util.UUID
+import java.util.*
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.fail
 
 @Fakes
 @Tag("db")
@@ -90,27 +74,6 @@ class ApiTest {
             username = postgres.username,
             password = postgres.password
         )
-
-        private val client: RestClient<InputStream> = RestClient(
-            config = ClientConfig(scope = "postmottak-backend"),
-            tokenProvider = AzureOBOTokenProvider,
-            responseHandler = DefaultResponseHandler()
-        )
-
-        private var token: OidcToken? = null
-        private fun getToken(): OidcToken {
-            val client = RestClient(
-                config = ClientConfig(scope = "postmottak-backend"),
-                tokenProvider = NoTokenTokenProvider(),
-                responseHandler = DefaultResponseHandler()
-            )
-            return token ?: OidcToken(
-                client.post<Unit, FakeServers.TestToken>(
-                    URI.create(requiredConfigForKey("NAIS_TOKEN_ENDPOINT")),
-                    PostRequest(Unit)
-                )!!.access_token
-            )
-        }
 
         // Starter server
         private val registre = postgresRepositoryRegistry
@@ -377,29 +340,6 @@ class ApiTest {
                 FakeServers.journalposterUtenLesetilgang.remove(kilde.journalpostId)
             }
         }
-    }
-
-    @Test
-    fun `skal lagre openapi som fil`() {
-        val openApiDoc =
-            requireNotNull(
-                client.get(
-                    URI.create("http://localhost:$port/openapi.json"),
-                    GetRequest(currentToken = getToken())
-                ) { body, _ ->
-                    String(body.readAllBytes(), StandardCharsets.UTF_8)
-                }
-            )
-
-        try {
-            val writer = BufferedWriter(FileWriter("../openapi.json"))
-            writer.write(openApiDoc)
-
-            writer.close()
-        } catch (_: Exception) {
-            fail()
-        }
-
     }
 
 }
