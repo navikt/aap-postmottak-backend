@@ -23,6 +23,7 @@ import no.nav.aap.postmottak.flyt.flate.visning.Visning
 import no.nav.aap.postmottak.flyt.utledType
 import no.nav.aap.postmottak.hendelse.mottak.BehandlingHendelseHåndterer
 import no.nav.aap.postmottak.hendelse.mottak.BehandlingSattPåVent
+import no.nav.aap.postmottak.journalpostogbehandling.behandling.Behandling
 import no.nav.aap.postmottak.journalpostogbehandling.behandling.BehandlingReferanseService
 import no.nav.aap.postmottak.journalpostogbehandling.behandling.BehandlingRepository
 import no.nav.aap.postmottak.journalpostogbehandling.behandling.BehandlingsreferansePathParam
@@ -33,12 +34,14 @@ import no.nav.aap.postmottak.kontrakt.behandling.TypeBehandling
 import no.nav.aap.postmottak.kontrakt.steg.StegGruppe
 import no.nav.aap.postmottak.kontrakt.steg.StegType
 import no.nav.aap.postmottak.prosessering.ProsesserBehandlingJobbUtfører
+import no.nav.aap.postmottak.under18.Under18Repository
 import no.nav.aap.tilgang.AuthorizationParamPathConfig
 import no.nav.aap.tilgang.JournalpostPathParam
 import no.nav.aap.tilgang.Operasjon
 import no.nav.aap.tilgang.authorizedGet
 import no.nav.aap.tilgang.authorizedPost
 import org.slf4j.MDC
+import java.util.UUID
 import javax.sql.DataSource
 
 fun NormalOpenAPIRoute.flytApi(
@@ -69,15 +72,6 @@ fun NormalOpenAPIRoute.flytApi(
                     val gruppeVisningService = DynamiskStegGruppeVisningService(repositoryProvider)
                     val jobber = flytJobbRepository.hentJobberForBehandling(behandling.id.toLong())
                         .filter { it.type() == ProsesserBehandlingJobbUtfører.type }
-
-
-                    // ved avsluttet journalføringsbehandling, finn id til dokumenthåndteringsbehandlingen som hører til samme journalpost
-                    val dokumentHåndteringBehnandlingId =
-                        if (behandling.typeBehandling == TypeBehandling.Journalføring && behandling.status() == Status.AVSLUTTET) {
-                            behandlingRepository.hentAlleBehandlingerForJournalpost(behandling.journalpostId)
-                                .find { it.typeBehandling == TypeBehandling.DokumentHåndtering }
-                                ?.referanse?.referanse
-                        } else null
                     val prosessering =
                         Prosessering(
                             utledStatus(jobber),
@@ -100,6 +94,11 @@ fun NormalOpenAPIRoute.flytApi(
                             })
                     // Henter denne ut etter status er utledet for å være sikker på at dataene er i rett tilstand
                     behandling = behandlingRepository.hent(req)
+                    val nesteBehandlingId = finnNesteBehandlingId(
+                        behandling,
+                        behandlingRepository,
+                        repositoryProvider.provide<Under18Repository>()
+                    )
                     val flyt = utledType(behandling.typeBehandling).flyt()
 
                     val stegGrupper: Map<StegGruppe, List<StegType>> =
@@ -147,7 +146,7 @@ fun NormalOpenAPIRoute.flytApi(
                             typeBehandling = behandling.typeBehandling,
                             behandlingStatus = behandling.status()
                         ),
-                        nesteBehandlingId = dokumentHåndteringBehnandlingId
+                        nesteBehandlingId = nesteBehandlingId
                     )
                 }
                 respond(dto)
@@ -249,6 +248,23 @@ fun NormalOpenAPIRoute.flytApi(
             }
         }
     }
+}
+
+private fun finnNesteBehandlingId(
+    behandling: Behandling,
+    behandlingRepository: BehandlingRepository,
+    under18Repository: Under18Repository
+): UUID? {
+    if (behandling.typeBehandling != TypeBehandling.Journalføring || behandling.status() != Status.AVSLUTTET) {
+        return null
+    }
+
+    val under18BehandlingId = under18Repository.hentBehandlingForSøknad(behandling.journalpostId)
+    val nesteBehandling = under18BehandlingId?.let { behandlingRepository.hent(it) }
+        ?: behandlingRepository.hentAlleBehandlingerForJournalpost(behandling.journalpostId)
+            .find { it.typeBehandling == TypeBehandling.DokumentHåndtering }
+
+    return nesteBehandling?.referanse?.referanse
 }
 
 private fun hentFeilmeldingHvisBehov(

@@ -1,5 +1,8 @@
 # Testmaler
 
+Bruk AssertJ (`assertThat`) for nye asserter. I API-tester med JSON-svar, bruk
+`DefaultJsonMapper.fromJson<SvarDto>(svar.body())` og sammenlign de typede feltene direkte.
+
 ## 1. Stegtest uten database eller mocks
 
 Test `utfør` på selve steget. Gjenbruk et repository i minnet fra `lib-test`, eller lag en liten implementasjon som lagrer det steget trenger. Gi steget en fake gateway med et fast svar. Eksemplet bruker plassholdernavn:

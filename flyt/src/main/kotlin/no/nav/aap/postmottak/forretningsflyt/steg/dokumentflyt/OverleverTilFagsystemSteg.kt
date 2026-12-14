@@ -69,7 +69,7 @@ class OverleverTilFagsystemSteg(
 
         val tillaterAutomatiskLegeerklæring by lazy {
             saksnummerRepository.hentKelvinSaker(kontekst.behandlingId)
-        .tillaterAutomatiskBehandlingAvLegeerklæring()
+                .tillaterAutomatiskBehandlingAvLegeerklæring()
         }
 
         var overleveringVurdering = overleveringVurderingRepository.hentHvisEksisterer(kontekst.behandlingId)
