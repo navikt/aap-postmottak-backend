@@ -12,6 +12,8 @@ data class Saksinfo(
     val harRettNåEllerIFramtiden: Boolean?,
 )
 
+fun List<Saksinfo>.sistePerSaksnummer(): List<Saksinfo> = associateBy { it.saksnummer }.values.toList()
+
 /**
  * Legeerklæringer skal ikke trigge automatisk revurdering dersom alle tidligere AAP-saker er avslag,
  * med mindre det finnes en åpen behandling eller minst én sak ikke er avslag.

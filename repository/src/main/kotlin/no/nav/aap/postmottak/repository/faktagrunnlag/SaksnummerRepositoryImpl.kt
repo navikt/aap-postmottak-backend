@@ -9,6 +9,7 @@ import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.sak.Journalpos
 import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.sak.Saksinfo
 import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.sak.SaksnummerRepository
 import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.sak.Saksvurdering
+import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.sak.sistePerSaksnummer
 import no.nav.aap.postmottak.gateway.AvsenderMottakerDto
 import no.nav.aap.postmottak.journalpostogbehandling.behandling.BehandlingId
 import no.nav.aap.postmottak.kontrakt.journalpost.JournalpostId
@@ -22,14 +23,15 @@ class SaksnummerRepositoryImpl(private val connection: DBConnection) : Saksnumme
     }
 
     override fun hentKelvinSaker(behandlingId: BehandlingId): List<Saksinfo> =
-        connection.queryList(
+        connection.queryList<Saksinfo>(
             """
-            SELECT * FROM (
-                SELECT * FROM INNHENTEDE_SAKER_FOR_BEHANDLING WHERE BEHANDLING_ID = ?
-                ORDER BY OPPRETTET DESC LIMIT 1) sakinfo
-            JOIN SAKER_PAA_BEHANDLING ON INNHENTEDE_SAKER_FOR_BEHANDLING_ID = sakinfo.ID
-
-        """.trimIndent()
+            SELECT s.* FROM (
+                SELECT ID FROM INNHENTEDE_SAKER_FOR_BEHANDLING WHERE BEHANDLING_ID = ?
+                ORDER BY OPPRETTET DESC, ID DESC LIMIT 1
+            ) sakinfo
+            JOIN SAKER_PAA_BEHANDLING s ON s.INNHENTEDE_SAKER_FOR_BEHANDLING_ID = sakinfo.ID
+            ORDER BY s.ID
+            """.trimIndent()
         ) {
             setParams { setLong(1, behandlingId.id) }
             setRowMapper { row ->
@@ -42,7 +44,7 @@ class SaksnummerRepositoryImpl(private val connection: DBConnection) : Saksnumme
                     row.getBooleanOrNull("har_rett_naa_eller_i_framtiden"),
                 )
             }
-        }
+        }.sistePerSaksnummer()
 
 
     override fun lagreKelvinSak(
@@ -157,7 +159,7 @@ class SaksnummerRepositoryImpl(private val connection: DBConnection) : Saksnumme
         val sisteInnhentedeSakerId = connection.queryFirstOrNull<Long>(
             """
             SELECT ID FROM INNHENTEDE_SAKER_FOR_BEHANDLING WHERE BEHANDLING_ID = ?
-            ORDER BY OPPRETTET DESC LIMIT 1
+            ORDER BY OPPRETTET DESC, ID DESC LIMIT 1
         """.trimIndent()
         ) {
             setParams { setLong(1, fraBehandling.id) }
@@ -182,6 +184,7 @@ class SaksnummerRepositoryImpl(private val connection: DBConnection) : Saksnumme
                 HAR_RETT_NAA_ELLER_I_FRAMTIDEN)
             SELECT ?, SAKSNUMMER, PERIODE, AVSLAG, RESULTATKODE, FINNES_AAPEN_BEHANDLING, HAR_RETT_NAA_ELLER_I_FRAMTIDEN
             FROM SAKER_PAA_BEHANDLING WHERE INNHENTEDE_SAKER_FOR_BEHANDLING_ID = ?
+            ORDER BY ID
         """.trimIndent()
         ) {
             setParams {
