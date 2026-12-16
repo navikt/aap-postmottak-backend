@@ -15,6 +15,7 @@ import no.nav.aap.motor.FlytJobbRepository
 import no.nav.aap.motor.JobbStatus
 import no.nav.aap.postmottak.api.journalpostIdFraBehandlingResolver
 import no.nav.aap.postmottak.avklaringsbehov.AvklaringsbehovRepository
+import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.JournalpostRepository
 import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.sak.SaksnummerRepository
 import no.nav.aap.postmottak.gateway.JournalpostGateway
 import no.nav.aap.postmottak.journalpostogbehandling.behandling.Behandling
@@ -26,6 +27,7 @@ import no.nav.aap.postmottak.kontrakt.journalpost.JournalpostId
 import no.nav.aap.postmottak.prosessering.ProsesserBehandlingJobbUtfører
 import no.nav.aap.postmottak.under18.Under18Repository
 import no.nav.aap.postmottak.under18.finnPåKelvinSak
+import no.nav.aap.postmottak.under18.under18Søknadsrekkefølge
 import no.nav.aap.tilgang.AuthorizationParamPathConfig
 import no.nav.aap.tilgang.JournalpostPathParam
 import no.nav.aap.tilgang.JournalpostTilgangRequest
@@ -82,14 +84,17 @@ private fun RepositoryProvider.hentUnder18Grunnlag(req: BehandlingsreferansePath
     }
     val behandlingId = behandling.id
     val under18 = provide<Under18Repository>()
+    val journalposter = provide<JournalpostRepository>()
+    val søknader = under18.hentSøknadsgrunnlag(behandlingId).søknader.map { id ->
+        checkNotNull(journalposter.hentHvisEksisterer(id)) { "Mangler lagret journalpost for Under18-søknad $id" }
+    }.sortedWith(under18Søknadsrekkefølge)
     return Under18Grunnlag(
         behandlingDto(behandling),
         provide<SaksnummerRepository>().hentSakVurdering(behandlingId)?.saksnummer,
         under18.hentAldersgrunnlag(behandlingId),
         under18.hentSøknadsavklaring(behandlingId),
         under18.hentAktivSamtykkevurdering(behandlingId),
-        under18.hentSøknadsgrunnlag(behandlingId).søknader.sortedBy { it.referanse }
-            .map { Under18SøknadDto(it, null, null) },
+        søknader.map { Under18SøknadDto(it.journalpostId, null, null) },
     )
 }
 
