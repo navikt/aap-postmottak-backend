@@ -64,7 +64,7 @@ public enum class Definisjon(
     VENT_PA_UNDER18_SAMTYKKE(
         kode = AvklaringsbehovKode.`1347`,
         type = BehovType.VENTEPUNKT,
-        defaultFrist = Period.ofWeeks(3),
+        defaultFrist = Period.ofYears(1),
         løsesISteg = StegType.AVKLAR_UNDER18_SAMTYKKE
     ),
     @Deprecated("Manuell fordeling er fjernet. Fordeling skjer alltid automatisk; finnes bare i historiske data.")
