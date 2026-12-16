@@ -93,7 +93,6 @@ public enum class Definisjon(
                 Arrays.stream(entries.toTypedArray())
                     .map { it.kode }
                     .collect(Collectors.toSet())
-            // Burde dette vært en unit test?
             check(unikeKoder.size == entries.size) { "Gjenbrukt koder for Avklaringsbehov" }
 
             for (value in entries) {
