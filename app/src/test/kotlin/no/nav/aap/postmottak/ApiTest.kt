@@ -254,6 +254,7 @@ class ApiTest {
         val nyereSøknad = TestJournalposter.papirsøknad().tilJournalpost()
         val eldreSøknad = TestJournalposter.leggTil {
             papirsøknad()
+            journalpostId = nyereSøknad.journalpostId.referanse + 1
             fnr = nyereSøknad.person.aktivIdent().identifikator
         }.tilJournalpost(mottattDato = nyereSøknad.mottattDato.minusDays(1))
         val under18 = lagreUnder18Behandling(nyereSøknad, eldreSøknad)
