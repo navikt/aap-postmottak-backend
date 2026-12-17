@@ -40,7 +40,7 @@ class AvklarSakLøser(
     override fun løs(kontekst: AvklaringsbehovKontekst, løsning: AvklarSaksnummerLøsning): LøsningsResultat {
         val avsender = løsning.avsenderMottaker
         if (avsender?.idType == AvsenderMottakerDto.IdType.ORGNR &&
-            avsender.id?.matches(Regex("[0-9]{9}")) != true
+            avsender.id != null && !avsender.id.matches(Regex("[0-9]{9}"))
         ) {
             throw UgyldigForespørselException("Organisasjonsnummer må bestå av 9 siffer.")
         }
