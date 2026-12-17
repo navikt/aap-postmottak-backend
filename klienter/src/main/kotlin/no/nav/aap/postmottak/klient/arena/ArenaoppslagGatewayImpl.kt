@@ -29,6 +29,8 @@ import io.ktor.serialization.jackson.jackson
 import no.nav.aap.arenaoppslag.kontrakt.apiv1.HarHistorikkRequest
 import no.nav.aap.arenaoppslag.kontrakt.apiv1.HarHistorikkResponse
 import no.nav.aap.arenaoppslag.kontrakt.apiv1.HistorikkStatusDetaljResponse
+import no.nav.aap.arenaoppslag.kontrakt.apiv1.SakOgVedtakInfoRequest
+import no.nav.aap.arenaoppslag.kontrakt.apiv1.SakOgVedtakInfoResponse
 import no.nav.aap.arenaoppslag.kontrakt.apiv1.SignifikantHistorikkRequest
 import no.nav.aap.arenaoppslag.kontrakt.apiv1.SignifikantHistorikkResponse
 import no.nav.aap.arenaoppslag.kontrakt.apiv1.SisteUtbetalingerRequest
@@ -99,6 +101,13 @@ class ArenaoppslagGatewayImpl : ArenaoppslagGateway {
     ): HistorikkStatusDetaljResponse =
         gjørArenaOppslag<HistorikkStatusDetaljResponse>(
             "/api/v1/person/historikk/status/detalj", req
+        ).getOrThrow()
+
+    suspend fun hentSakOgVedtakInfo(
+        req: SakOgVedtakInfoRequest
+    ): SakOgVedtakInfoResponse =
+        gjørArenaOppslag<SakOgVedtakInfoResponse>(
+            "/api/v1/person/historikk/status/sak-og-vedtak-info", req
         ).getOrThrow()
 
     suspend fun harHistorikk(
@@ -186,6 +195,15 @@ class ArenaoppslagGatewayImpl : ArenaoppslagGateway {
     ): HistorikkStatusDetaljResponse {
         val request = SignifikantHistorikkRequest(person.aktivIdent().identifikator, mottattDato)
         val response = hentHistorikkStatusDetalj(request)
+        return response
+    }
+
+    override suspend fun hentSakOgVedtakInfo(
+        person: Person,
+        mottattDato: LocalDate
+    ): SakOgVedtakInfoResponse {
+        val request = SakOgVedtakInfoRequest(person.aktivIdent().identifikator, mottattDato)
+        val response = hentSakOgVedtakInfo(request)
         return response
     }
 

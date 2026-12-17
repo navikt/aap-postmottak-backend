@@ -125,7 +125,7 @@ class ArenaService(gatewayProvider: GatewayProvider) {
         sisteSak: SisteSakDetaljer, mottattDato: LocalDate
     ): Boolean = sisteSak.sisteVedtak.fra?.isAfter(mottattDato) == true
 
-    private fun maksDatoNærmerSeg(
+    fun maksDatoNærmerSeg(
         sisteSak: SisteSakDetaljer?, mottattDato: LocalDate
     ): Boolean {
         // bruker den siste av ordinær eller unntaks-maksdatoen for å vurdere om søknaden er relevant

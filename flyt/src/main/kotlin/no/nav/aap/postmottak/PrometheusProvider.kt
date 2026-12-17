@@ -4,8 +4,10 @@ import io.micrometer.core.instrument.Counter
 import io.micrometer.core.instrument.MeterRegistry
 import io.micrometer.core.instrument.Tag
 import io.micrometer.prometheusmetrics.PrometheusMeterRegistry
+import no.nav.aap.fordeler.FordelingResultat
 import no.nav.aap.fordeler.NavEnhet
 import no.nav.aap.fordeler.Regelresultat
+import no.nav.aap.fordeler.arena.AapSystem
 import no.nav.aap.fordeler.arena.ArenaService
 import no.nav.aap.postmottak.journalpostogbehandling.journalpost.Brevkoder
 import no.nav.joarkjournalfoeringhendelser.JournalfoeringHendelseRecord
@@ -22,6 +24,20 @@ fun MeterRegistry.fordelingsCounter(system: Fagsystem, erSøknad: Boolean): Coun
             Tag.of("system", system.name),
             Tag.of("erSoknad", erSøknad.toString())
         )
+    )
+
+fun MeterRegistry.nySøknadsfordeling(resultat: FordelingResultat): Counter =
+    counter(
+        "postmottak_ny_soknadsfordeling",
+        "system", resultat.system.name,
+        "arsak", resultat.årsak.name,
+    )
+
+fun MeterRegistry.avvikISøknadsfordeling(gammeltSystem: AapSystem, nyttSystem: AapSystem): Counter =
+    counter(
+        "postmottak_soknadsfordeling_avvik",
+        "gammelt_system", gammeltSystem.name,
+        "nytt_system", nyttSystem.name,
     )
 
 fun MeterRegistry.hendelseType(record: JournalfoeringHendelseRecord): Counter =

@@ -8,6 +8,9 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import no.nav.aap.fordeler.FordelerRegelService
+import no.nav.aap.fordeler.FordelerService
+import no.nav.aap.fordeler.FordelingResultat
+import no.nav.aap.fordeler.FordelingÅrsak
 import no.nav.aap.fordeler.InnkommendeJournalpost
 import no.nav.aap.fordeler.InnkommendeJournalpostRepository
 import no.nav.aap.fordeler.InnkommendeJournalpostStatus
@@ -69,6 +72,10 @@ internal class AvklarFordelingStegTest {
     private val unleashGateway = mockk<UnleashGateway>(relaxed = true).also {
         every { it.isEnabled(any<PostmottakFeature>()) } returns true
     }
+    private val fordelerService = mockk<FordelerService>().also {
+        coEvery { it.utledFordelingForSøknad(any()) } returns
+            FordelingResultat(FordelingÅrsak.HarIkkeArenaHistorikk, AapSystem.KELVIN)
+    }
 
     private val steg = AvklarFordelingSteg(
         regelService,
@@ -77,6 +84,7 @@ internal class AvklarFordelingStegTest {
         innkommendeJournalpostRepository,
         arenaService,
         unleashGateway,
+        fordelerService,
     )
 
     @BeforeEach
@@ -297,6 +305,45 @@ internal class AvklarFordelingStegTest {
         assertThat(
             PrometheusProvider.prometheus.find("postmottak_kant_i_kant_maks_fordeling").counters()
         ).isEmpty()
+    }
+
+    @Test
+    fun `Teller Arena til Kelvin som avvik uten å endre den lagrede fordelingen`() {
+        settOppAutomatiskVurdering(regelresultat(kelvin = false))
+
+        assertThat(steg.utfør(kontekst)).isEqualTo(Fullført)
+
+        verify(exactly = 1) {
+            avklarFordelingRepository.lagreVurdering(eq(behandlingId), withArg {
+                assertThat(it.system).isEqualTo(AapSystem.ARENA)
+            })
+        }
+        val prometheus = PrometheusProvider.prometheus
+        assertThat(
+            prometheus.get("postmottak_soknadsfordeling_avvik")
+                .tags("gammelt_system", "ARENA", "nytt_system", "KELVIN")
+                .counter().count()
+        ).isEqualTo(1.0)
+        assertThat(
+            prometheus.get("postmottak_ny_soknadsfordeling")
+                .tags("system", "KELVIN", "arsak", FordelingÅrsak.HarIkkeArenaHistorikk.name)
+                .counter().count()
+        ).isEqualTo(1.0)
+    }
+
+    @Test
+    fun `Teller årsaken når gammel og ny fordeling er like, men teller ikke avvik`() {
+        settOppAutomatiskVurdering(regelresultat(kelvin = true))
+
+        steg.utfør(kontekst)
+
+        val prometheus = PrometheusProvider.prometheus
+        assertThat(prometheus.find("postmottak_soknadsfordeling_avvik").counters()).isEmpty()
+        assertThat(
+            prometheus.get("postmottak_ny_soknadsfordeling")
+                .tags("system", "KELVIN", "arsak", FordelingÅrsak.HarIkkeArenaHistorikk.name)
+                .counter().count()
+        ).isEqualTo(1.0)
     }
 
     @Test

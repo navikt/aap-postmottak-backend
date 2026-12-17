@@ -6,6 +6,7 @@ import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
 import no.nav.aap.arenaoppslag.kontrakt.apiv1.ArenaVedtak
 import no.nav.aap.arenaoppslag.kontrakt.apiv1.HistorikkStatusDetaljResponse
+import no.nav.aap.arenaoppslag.kontrakt.apiv1.SakOgVedtakInfoResponse
 import no.nav.aap.arenaoppslag.kontrakt.apiv1.SignifikantHistorikkResponse
 import no.nav.aap.arenaoppslag.kontrakt.apiv1.SisteSakDetaljer
 import no.nav.aap.arenaoppslag.kontrakt.apiv1.VedtakMedMaksdato
@@ -747,4 +748,10 @@ class ArenaoppslagGatewayMock : ArenaoppslagGateway {
     ): HistorikkStatusDetaljResponse {
         return HistorikkStatusDetaljResponse.ingen
     }
+
+    override suspend fun hentSakOgVedtakInfo(person: Person, mottattDato: LocalDate): SakOgVedtakInfoResponse =
+        SakOgVedtakInfoResponse(
+            sisteSakOgVedtak = historikkStatusDetalj(person, mottattDato).sisteSakOgVedtak,
+            harVedtakUnderBehandling = false,
+        )
 }

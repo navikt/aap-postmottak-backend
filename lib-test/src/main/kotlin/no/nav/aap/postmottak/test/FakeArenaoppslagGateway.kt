@@ -2,6 +2,7 @@ package no.nav.aap.postmottak.test
 
 import no.nav.aap.arenaoppslag.kontrakt.apiv1.ArenaVedtak
 import no.nav.aap.arenaoppslag.kontrakt.apiv1.HistorikkStatusDetaljResponse
+import no.nav.aap.arenaoppslag.kontrakt.apiv1.SakOgVedtakInfoResponse
 import no.nav.aap.arenaoppslag.kontrakt.apiv1.SignifikantHistorikkResponse
 import no.nav.aap.arenaoppslag.kontrakt.apiv1.SisteSakDetaljer
 import no.nav.aap.arenaoppslag.kontrakt.apiv1.TelleverkForPerson
@@ -43,6 +44,16 @@ class FakeArenaoppslagGateway : ArenaoppslagGateway {
             SignifikantHistorikkResponse.ingen
         }
     }
+
+    override suspend fun hentSakOgVedtakInfo(person: Person, mottattDato: LocalDate): SakOgVedtakInfoResponse =
+        SakOgVedtakInfoResponse(
+            sisteSakOgVedtak = if (harHistorikk(person)) {
+                historikkStatusDetalj(person, mottattDato).sisteSakOgVedtak
+            } else {
+                null
+            },
+            harVedtakUnderBehandling = false,
+        )
 
     override suspend fun historikkStatusDetalj(
         person: Person,

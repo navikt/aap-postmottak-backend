@@ -1,7 +1,7 @@
 [versions]
 komponenter = "3.0.7"
 tilgang = "1.0.247"
-arenaoppslag = "0.7.42"
+arenaoppslag = "0.7.44"
 behandlingsflyt = "0.0.687"
 
 [libraries]

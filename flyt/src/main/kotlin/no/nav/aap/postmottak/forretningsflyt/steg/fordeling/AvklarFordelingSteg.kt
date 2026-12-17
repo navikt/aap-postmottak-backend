@@ -2,6 +2,7 @@ package no.nav.aap.postmottak.forretningsflyt.steg.fordeling
 
 import kotlinx.coroutines.runBlocking
 import no.nav.aap.fordeler.FordelerRegelService
+import no.nav.aap.fordeler.FordelerService
 import no.nav.aap.fordeler.InnkommendeJournalpost
 import no.nav.aap.fordeler.InnkommendeJournalpostRepository
 import no.nav.aap.fordeler.Regelresultat
@@ -16,6 +17,7 @@ import no.nav.aap.komponenter.gateway.GatewayProvider
 import no.nav.aap.lookup.repository.RepositoryProvider
 import no.nav.aap.postmottak.PrometheusProvider.Companion.prometheus
 import no.nav.aap.postmottak.SYSTEMBRUKER
+import no.nav.aap.postmottak.avvikISøknadsfordeling
 import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.JournalpostService
 import no.nav.aap.postmottak.flyt.steg.BehandlingSteg
 import no.nav.aap.postmottak.flyt.steg.FlytSteg
@@ -27,6 +29,7 @@ import no.nav.aap.postmottak.gateway.hoveddokument
 import no.nav.aap.postmottak.journalpostogbehandling.flyt.FlytKontekst
 import no.nav.aap.postmottak.journalpostogbehandling.journalpost.Brevkoder
 import no.nav.aap.postmottak.kontrakt.steg.StegType
+import no.nav.aap.postmottak.nySøknadsfordeling
 import no.nav.aap.postmottak.tellOppbruktRettighetResultat
 import no.nav.aap.unleash.PostmottakFeature
 import no.nav.aap.unleash.UnleashGateway
@@ -41,8 +44,10 @@ class AvklarFordelingSteg(
     private val innkommendeJournalpostRepository: InnkommendeJournalpostRepository,
     private val arenaService: ArenaService,
     private val unleashGateway: UnleashGateway,
+    private val fordelerService: FordelerService
 ) : BehandlingSteg {
     private val log = LoggerFactory.getLogger(javaClass)
+    private val secureLog = LoggerFactory.getLogger("team-logs")
 
 
     companion object : FlytSteg {
@@ -57,6 +62,7 @@ class AvklarFordelingSteg(
                 repositoryProvider.provide(),
                 ArenaService(gatewayProvider),
                 gatewayProvider.provide(UnleashGateway::class),
+                FordelerService(repositoryProvider, gatewayProvider),
             )
         }
 
@@ -130,6 +136,19 @@ class AvklarFordelingSteg(
         } else {
             AapSystem.ARENA
         }
+
+        val nyFordeling = if (erSøknad(safJournalpost)) {
+            try {
+                runBlocking { fordelerService.utledFordelingForSøknad(kontekst.journalpostId) }
+            } catch (e: Exception) {
+                log.error("Feil ved kjøring av ny fordelingsflyt for journalpost ${kontekst.journalpostId} av type ${e.javaClass.simpleName}. Sjekk sikker logg for stacktrace.")
+                secureLog.error("Feil ved kjøring av ny fordelingsflyt for journalpost ${kontekst.journalpostId}", e)
+                null
+            }
+        } else {
+            null
+        }
+
         avklarFordelingRepository.lagreVurdering(
             kontekst.behandlingId,
             AvklarFordelingVurdering(
@@ -139,6 +158,16 @@ class AvklarFordelingSteg(
                 kommentar = "Automatisk vurdert fordeling"
             )
         )
+        if (nyFordeling != null) {
+            prometheus.nySøknadsfordeling(nyFordeling).increment()
+            if (system != nyFordeling.system) {
+                prometheus.avvikISøknadsfordeling(system, nyFordeling.system).increment()
+                log.info(
+                    "Ulikt fordelingsresultat i ny og gammel flyt for journalpost {}: gammelt system={}, nytt system={}, årsak={}",
+                    kontekst.journalpostId, system, nyFordeling.system, nyFordeling.årsak
+                )
+            }
+        }
         return Fullført
     }
 

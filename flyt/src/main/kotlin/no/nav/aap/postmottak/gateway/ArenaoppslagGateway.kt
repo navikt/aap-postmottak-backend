@@ -1,6 +1,7 @@
 package no.nav.aap.postmottak.gateway
 
 import no.nav.aap.arenaoppslag.kontrakt.apiv1.HistorikkStatusDetaljResponse
+import no.nav.aap.arenaoppslag.kontrakt.apiv1.SakOgVedtakInfoResponse
 import no.nav.aap.arenaoppslag.kontrakt.apiv1.SignifikantHistorikkResponse
 import no.nav.aap.komponenter.gateway.Gateway
 import no.nav.aap.postmottak.journalpostogbehandling.journalpost.Person
@@ -12,5 +13,7 @@ interface ArenaoppslagGateway : Gateway {
     suspend fun harSignifikantHistorikk(person: Person, mottattDato: LocalDate): SignifikantHistorikkResponse
 
     suspend fun historikkStatusDetalj(person: Person, mottattDato: LocalDate): HistorikkStatusDetaljResponse
+
+    suspend fun hentSakOgVedtakInfo(person: Person, mottattDato: LocalDate): SakOgVedtakInfoResponse
 }
 
