@@ -1,10 +1,12 @@
 package no.nav.aap.postmottak.avklaringsbehov.løser
 
+import io.mockk.Called
 import io.mockk.every
 import io.mockk.justRun
 import io.mockk.mockk
 import io.mockk.verify
 import kotlin.random.Random
+import no.nav.aap.komponenter.httpklient.exception.UgyldigForespørselException
 import no.nav.aap.komponenter.verdityper.Bruker
 import no.nav.aap.postmottak.avklaringsbehov.AvklaringsbehovKontekst
 import no.nav.aap.postmottak.avklaringsbehov.AvslagException
@@ -12,15 +14,20 @@ import no.nav.aap.postmottak.avklaringsbehov.løsning.AvklarSaksnummerLøsning
 import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.JournalpostRepository
 import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.sak.SaksnummerRepository
 import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.sak.Saksvurdering
+import no.nav.aap.postmottak.gateway.AvsenderMottakerDto
 import no.nav.aap.postmottak.gateway.BehandlingsflytGateway
 import no.nav.aap.postmottak.journalpostogbehandling.Ident
 import no.nav.aap.postmottak.journalpostogbehandling.behandling.BehandlingId
 import no.nav.aap.postmottak.journalpostogbehandling.flyt.FlytKontekst
 import no.nav.aap.postmottak.kontrakt.behandling.TypeBehandling
 import no.nav.aap.postmottak.kontrakt.journalpost.JournalpostId
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 
 internal class AvklarSakLøserTest {
 
@@ -86,7 +93,16 @@ internal class AvklarSakLøserTest {
     @Test
     fun `Skal lagre vurdering på eksisterende sak`() {
         val kontekst = opprettKontekst()
-        val løsning = AvklarSaksnummerLøsning("12345", opprettNySak = false)
+        val avsenderMottaker = AvsenderMottakerDto(
+            id = "123456789",
+            idType = AvsenderMottakerDto.IdType.ORGNR,
+            navn = "Organisasjon",
+        )
+        val løsning = AvklarSaksnummerLøsning(
+            "12345",
+            opprettNySak = false,
+            avsenderMottaker = avsenderMottaker,
+        )
 
         justRun { saksnummerRepository.lagreSakVurdering(kontekst.kontekst.behandlingId, any()) }
 
@@ -101,11 +117,53 @@ internal class AvklarSakLøserTest {
                     generellSak = false,
                     opprettetNy = false,
                     journalposttittel = løsning.journalposttittel,
-                    avsenderMottaker = løsning.avsenderMottaker,
+                    avsenderMottaker = avsenderMottaker,
                     dokumenter = løsning.dokumenter,
                 )
             )
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["12345678", "1234567890", "12345678a"])
+    fun `ugyldig organisasjonsnummer avvises før vurderingen lagres`(organisasjonsnummer: String) {
+        val kontekst = opprettKontekst()
+        val løsning = AvklarSaksnummerLøsning(
+            "12345",
+            avsenderMottaker = AvsenderMottakerDto(
+                id = organisasjonsnummer,
+                idType = AvsenderMottakerDto.IdType.ORGNR,
+                navn = "Organisasjon",
+            ),
+        )
+
+        assertThatThrownBy { avklarSakLøser.løs(kontekst, løsning) }
+            .isInstanceOf(UgyldigForespørselException::class.java)
+            .hasMessage("Organisasjonsnummer må bestå av 9 siffer.")
+
+        verify { saksnummerRepository wasNot Called }
+        verify { behandlingsflytGateway wasNot Called }
+    }
+
+    @Test
+    fun `organisasjonsnummer uten id avvises før vurderingen lagres`() {
+        val kontekst = opprettKontekst()
+        val løsning = AvklarSaksnummerLøsning(
+            "12345",
+            avsenderMottaker = AvsenderMottakerDto(
+                id = null,
+                idType = AvsenderMottakerDto.IdType.ORGNR,
+                navn = "Organisasjon",
+            ),
+        )
+
+        val exception = assertThrows<UgyldigForespørselException> {
+            avklarSakLøser.løs(kontekst, løsning)
+        }
+
+        assertThat(exception).hasMessage("Organisasjonsnummer må bestå av 9 siffer.")
+        verify { saksnummerRepository wasNot Called }
+        verify { behandlingsflytGateway wasNot Called }
     }
 
     private fun opprettKontekst() =

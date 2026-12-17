@@ -9,6 +9,7 @@ import no.nav.aap.postmottak.avklaringsbehov.løsning.AvklarSaksnummerLøsning
 import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.JournalpostRepository
 import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.sak.SaksnummerRepository
 import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.sak.Saksvurdering
+import no.nav.aap.postmottak.gateway.AvsenderMottakerDto
 import no.nav.aap.postmottak.gateway.BehandlingsflytGateway
 import no.nav.aap.postmottak.journalpostogbehandling.Ident
 import no.nav.aap.postmottak.journalpostogbehandling.behandling.BehandlingId
@@ -37,6 +38,13 @@ class AvklarSakLøser(
     }
 
     override fun løs(kontekst: AvklaringsbehovKontekst, løsning: AvklarSaksnummerLøsning): LøsningsResultat {
+        val avsender = løsning.avsenderMottaker
+        if (avsender?.idType == AvsenderMottakerDto.IdType.ORGNR &&
+            avsender.id?.matches(Regex("[0-9]{9}")) != true
+        ) {
+            throw UgyldigForespørselException("Organisasjonsnummer må bestå av 9 siffer.")
+        }
+
         if (løsning.opprettNySak) {
             if (saksnummerRepository.eksistererAvslagPåTidligereBehandling(kontekst.kontekst.behandlingId)) throw AvslagException()
 
