@@ -25,6 +25,7 @@ import no.nav.aap.postmottak.kontrakt.steg.StegType
 import no.nav.aap.postmottak.prosessering.ProsesserBehandlingJobbUtfører
 import no.nav.aap.postmottak.under18.Under18Repository
 import no.nav.aap.postmottak.under18.finnPåKelvinSak
+import no.nav.aap.postmottak.under18.under18Søknadsrekkefølge
 
 class OpprettUnder18DokumentbehandlingerSteg(
     private val under18Repository: Under18Repository,
@@ -68,9 +69,8 @@ class OpprettUnder18DokumentbehandlingerSteg(
         kilder.forEach(grunnlag::sjekkEier)
         check(kilder.none { it.erUgyldig() }) { "Journalpostene må være gyldige" }
         check(kilder.all { it.status == Journalstatus.JOURNALFOERT }) { "Søknaden er ikke ferdigstilt" }
-        kilder.sortedWith(compareBy(
-            { it.mottattTid ?: it.mottattDato.atStartOfDay() }, { it.journalpostId.referanse }
-        )).forEach { kilde -> opprettDokumentbehandling(finnEllerKnyttTil(kilde, saksnummer), saksnummer) }
+        kilder.sortedWith(under18Søknadsrekkefølge)
+            .forEach { kilde -> opprettDokumentbehandling(finnEllerKnyttTil(kilde, saksnummer), saksnummer) }
         return Fullført
     }
 

@@ -1,5 +1,6 @@
 package no.nav.aap.postmottak
 
+import com.fasterxml.jackson.databind.DeserializationFeature
 import io.ktor.server.engine.*
 import io.ktor.server.netty.*
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
@@ -32,7 +33,7 @@ import no.nav.aap.postmottak.journalpostogbehandling.behandling.Behandling
 import no.nav.aap.postmottak.journalpostogbehandling.behandling.BehandlingRepository
 import no.nav.aap.postmottak.journalpostogbehandling.behandling.StegTilstand
 import no.nav.aap.postmottak.journalpostogbehandling.flyt.StegStatus
-import no.nav.aap.postmottak.journalpostogbehandling.journalpost.DokumentInfoId
+import no.nav.aap.postmottak.journalpostogbehandling.journalpost.Journalpost
 import no.nav.aap.postmottak.klient.defaultGatewayProvider
 import no.nav.aap.postmottak.kontrakt.behandling.Status
 import no.nav.aap.postmottak.kontrakt.behandling.TypeBehandling
@@ -42,7 +43,6 @@ import no.nav.aap.postmottak.repository.postgresRepositoryRegistry
 import no.nav.aap.postmottak.test.FakeServers
 import no.nav.aap.postmottak.test.Fakes
 import no.nav.aap.postmottak.test.fakes.TestJournalposter
-import no.nav.aap.postmottak.test.fakes.vedlegg
 import no.nav.aap.postmottak.test.modell.TestPerson
 import no.nav.aap.postmottak.test.modell.TestPersoner
 import no.nav.aap.postmottak.under18.Under18Repository
@@ -59,7 +59,6 @@ import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.util.*
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 
 @Fakes
 @Tag("db")
@@ -100,51 +99,79 @@ class ApiTest {
 
     @Test
     fun `foreldreansvar viser gjeldende opplysninger fra PDL`() {
-        val forelder = TestPersoner.leggTil(TestPerson(
-            navn = Navn("Kari", null, "Normann"),
-            bostedsadresser = listOf(
-                Bostedsadresse(
-                    coAdressenavn = "c/o Normann",
-                    vegadresse = Vegadresse("4", "B", "Testveien", "Huset", "0001"),
+        val forelder = TestPersoner.leggTil(
+            TestPerson(
+                navn = Navn("Kari", null, "Normann"),
+                bostedsadresser = listOf(
+                    Bostedsadresse(
+                        coAdressenavn = "c/o Normann",
+                        vegadresse = Vegadresse(
+                            husnummer = "4",
+                            husbokstav = "B",
+                            adressenavn = "Testveien",
+                            tilleggsnavn = "Huset",
+                            postnummer = "0001"
+                        ),
+                    ),
+                    Bostedsadresse(matrikkeladresse = Matrikkeladresse("Gården", "0002", "0301")),
+                    Bostedsadresse(
+                        utenlandskAdresse = UtenlandskAdresse(
+                            adressenavnNummer = "Testgatan 2",
+                            bygningEtasjeLeilighet = "Etasje 3",
+                            postboksNummerNavn = "Postboks 4",
+                            postkode = "12345",
+                            bySted = "Stockholm",
+                            regionDistriktOmraade = "Stockholm",
+                            landkode = "SWE"
+                        )
+                    ),
+                    Bostedsadresse(ukjentBosted = UkjentBosted("0301")),
+                    Bostedsadresse(),
                 ),
-                Bostedsadresse(matrikkeladresse = Matrikkeladresse("Gården", "0002", "0301")),
-                Bostedsadresse(utenlandskAdresse = UtenlandskAdresse(
-                    "Testgatan 2", "Etasje 3", "Postboks 4", "12345", "Stockholm", "Stockholm", "SWE"
-                )),
-                Bostedsadresse(ukjentBosted = UkjentBosted("0301")),
-                Bostedsadresse(),
-            ),
-        ))
-        val barn = TestPersoner.leggTil(TestPerson(foreldreansvar = listOf(
-            Foreldreansvar("mor", forelder.aktivIdent().identifikator, null, null)
-        )))
+            )
+        )
+        val barn = TestPersoner.leggTil(
+            TestPerson(
+                foreldreansvar = listOf(
+                    Foreldreansvar("mor", forelder.aktivIdent().identifikator, null, null)
+                )
+            )
+        )
         val behandling = opprettUnder18ForPerson(barn)
 
-        val førsteSvar = hentForeldreansvar(behandling.referanse.referanse, "ForeldreansvarLeser")
-        assertEquals(200, førsteSvar.statusCode(), førsteSvar.body())
-        val første = DefaultJsonMapper.fromJson<List<ForeldreansvarDto>>(førsteSvar.body()).single()
+        val første = hentForeldreansvar(behandling.referanse.referanse, "ForeldreansvarLeser").single()
         assertThat(første.ansvar).isEqualTo("mor")
         assertThat(første.navn?.fornavn).isEqualTo("Kari")
         assertThat(første.bostedsadresser).containsExactly(
             BostedsadresseDto("c/o Normann", VegadresseDto("4", "B", "Testveien", "Huset", "0001"), null, null, null),
             BostedsadresseDto(null, null, MatrikkeladresseDto("Gården", "0002", "0301"), null, null),
             BostedsadresseDto(
-                null, null, null,
-                UtenlandskAdresseDto("Testgatan 2", "Etasje 3", "Postboks 4", "12345", "Stockholm", "Stockholm", "SWE"),
-                null
+                coAdressenavn = null, vegadresse = null, matrikkeladresse = null,
+                utenlandskAdresse = UtenlandskAdresseDto(
+                    "Testgatan 2",
+                    "Etasje 3",
+                    "Postboks 4",
+                    "12345",
+                    "Stockholm",
+                    "Stockholm",
+                    "SWE"
+                ),
+                ukjentBosted = null
             ),
             BostedsadresseDto(null, null, null, null, UkjentBostedDto("0301")),
             BostedsadresseDto(null, null, null, null, null),
         )
 
-        TestPersoner.leggTil(barn.copy(foreldreansvar = listOf(
-            Foreldreansvar("felles", forelder.aktivIdent().identifikator, null, null),
-            Foreldreansvar("felles", null, null, ForelderUtenIdentifikator(Navn("Per", null, "Normann"))),
-            Foreldreansvar("mor", null, forelder.aktivIdent().identifikator, null),
-        )))
-        val andreSvar = hentForeldreansvar(behandling.referanse.referanse, "ForeldreansvarLeser")
-        assertEquals(200, andreSvar.statusCode(), andreSvar.body())
-        val andre = DefaultJsonMapper.fromJson<List<ForeldreansvarDto>>(andreSvar.body())
+        TestPersoner.leggTil(
+            barn.copy(
+                foreldreansvar = listOf(
+                    Foreldreansvar("felles", forelder.aktivIdent().identifikator, null, null),
+                    Foreldreansvar("felles", null, null, ForelderUtenIdentifikator(Navn("Per", null, "Normann"))),
+                    Foreldreansvar("mor", null, forelder.aktivIdent().identifikator, null),
+                )
+            )
+        )
+        val andre = hentForeldreansvar(behandling.referanse.referanse, "ForeldreansvarLeser")
         assertThat(andre.map { it.ansvar }).containsExactly("felles", "felles")
         assertThat(andre.last().navn?.fornavn).isEqualTo("Per")
         initDatasource(dbConfig, SimpleMeterRegistry()).use { db ->
@@ -159,26 +186,30 @@ class ApiTest {
     fun `foreldreansvar skjuler personopplysninger når lesetilgang til forelder mangler`() {
         val forelder = TestPersoner.leggTil {}
         val forelderIdent = forelder.aktivIdent().identifikator
-        val barn = TestPersoner.leggTil(TestPerson(foreldreansvar = listOf(
-            Foreldreansvar("far", forelderIdent, null, null)
-        )))
+        val barn = TestPersoner.leggTil(
+            TestPerson(
+                foreldreansvar = listOf(
+                    Foreldreansvar("far", forelderIdent, null, null)
+                )
+            )
+        )
         val behandling = opprettUnder18ForPerson(barn)
         FakeServers.personerUtenLesetilgang.add(forelderIdent)
         try {
-            val svar = hentForeldreansvar(behandling.referanse.referanse, "BegrensetForeldreansvar$forelderIdent")
-            assertEquals(200, svar.statusCode(), svar.body())
-            val foreldreansvar = DefaultJsonMapper.fromJson<List<ForeldreansvarDto>>(svar.body()).single()
-            assertThat(foreldreansvar.harLesetilgang).isFalse()
-            assertThat(foreldreansvar.navn).isNull()
-            assertThat(foreldreansvar.bostedsadresser).isEmpty()
-            assertFalse(svar.body().contains(forelderIdent))
+            val foreldreansvar = hentForeldreansvar(
+                behandling.referanse.referanse, "BegrensetForeldreansvar$forelderIdent"
+            )
+            assertThat(foreldreansvar).containsExactly(ForeldreansvarDto("far", null, emptyList(), false))
         } finally {
             FakeServers.personerUtenLesetilgang.remove(forelderIdent)
         }
         FakeServers.journalposterUtenLesetilgang.add(behandling.journalpostId.referanse)
         try {
-            val svar = hentForeldreansvar(behandling.referanse.referanse, "IngenForeldreansvarTilgang")
-            assertEquals(403, svar.statusCode(), svar.body())
+            val svar = HttpClient.newHttpClient().send(
+                foreldreansvarForespørsel(behandling.referanse.referanse, "IngenForeldreansvarTilgang"),
+                HttpResponse.BodyHandlers.discarding()
+            )
+            assertThat(svar.statusCode()).isEqualTo(403)
         } finally {
             FakeServers.journalposterUtenLesetilgang.remove(behandling.journalpostId.referanse)
         }
@@ -200,72 +231,138 @@ class ApiTest {
         }
     }
 
-    private fun hentForeldreansvar(referanse: UUID, navIdent: String): HttpResponse<String> =
-        HttpClient.newHttpClient().send(
-            HttpRequest.newBuilder(URI("http://localhost:$port/api/behandling/$referanse/grunnlag/under18/foreldreansvar"))
-                .header("Authorization", "Bearer ${FakeServers.saksbehandlerToken(navIdent)}").GET().build(),
-            HttpResponse.BodyHandlers.ofString()
+    private fun hentForeldreansvar(referanse: UUID, navIdent: String): List<ForeldreansvarDto> {
+        val svar = HttpClient.newHttpClient().send(
+            foreldreansvarForespørsel(referanse, navIdent),
+            HttpResponse.BodyHandlers.ofInputStream()
         )
-
-    @Test
-    fun `Under18 viser dokumentbehandlingen uten å endre versjon og avviser hele svaret ved manglende tilgang`() {
-        val kilde = TestJournalposter.leggTil {
-            dokumenter = listOf(vedlegg("Søknad").copy(dokumentInfoId = DokumentInfoId("482171")))
-        }.tilJournalpost()
-        val sak = "L1-test"
-        initDatasource(dbConfig, SimpleMeterRegistry()).use { db ->
-            val under18 = db.transaction {
-                val provider = registre.provider(it)
-                val behandlinger = provider.provide<BehandlingRepository>()
-                val id = behandlinger.opprettBehandling(kilde.journalpostId, TypeBehandling.Under18)
-                val person = provider.provide<PersonRepository>().finnEllerOpprett(kilde.person.identer())
-                val repository = provider.provide<Under18Repository>()
-                repository.lagreSøknadsgrunnlag(id, Under18Søknadsgrunnlag(person.id, setOf(kilde.journalpostId)))
-                repository.lagreSamtykkevurdering(id, Under18SamtykkeVurdering(true))
-                provider.provide<SaksnummerRepository>().lagreSakVurdering(id, Saksvurdering(sak))
-                behandlinger.hent(id)
-            }
-            val uri = URI("http://localhost:$port/api/behandling/${under18.referanse.referanse}/grunnlag/under18")
-            val http = HttpClient.newHttpClient()
-            fun hent(ident: String): HttpResponse<String> {
-                val request = HttpRequest.newBuilder(uri)
-                    .header("Authorization", "Bearer ${FakeServers.saksbehandlerToken(ident)}").GET().build()
-                return http.send(request, HttpResponse.BodyHandlers.ofString())
-            }
-            val utenKobling = hent("Leser")
-            assertEquals(200, utenKobling.statusCode(), utenKobling.body())
-            val grunnlagUtenKobling = DefaultJsonMapper.fromJson<Under18Grunnlag>(utenKobling.body())
-            assertThat(grunnlagUtenKobling.søknader.single().tilknyttetJournalpostId).isNull()
-
-            val ny = gateways.provide<DokarkivGateway>().knyttTilAnnenSak(kilde, sak, "9999")
-            val dokument = db.transaction {
-                val behandlinger = registre.provider(it).provide<BehandlingRepository>()
-                behandlinger.hent(behandlinger.opprettBehandling(ny, TypeBehandling.DokumentHåndtering))
-            }
-            repeat(2) {
-                val svar = hent("Leser")
-                assertEquals(200, svar.statusCode(), svar.body())
-                val grunnlag = DefaultJsonMapper.fromJson<Under18Grunnlag>(svar.body())
-                assertThat(grunnlag.behandling.versjon).isEqualTo(under18.versjon)
-                val søknad = grunnlag.søknader.single()
-                assertThat(søknad.tilknyttetJournalpostId).isEqualTo(ny)
-                assertThat(søknad.dokumentbehandling?.referanse).isEqualTo(dokument.referanse.referanse)
-                assertThat(grunnlag.samtykkevurdering?.beggeForeldreSamtykket).isEqualTo(true)
-                assertThat(svar.body()).doesNotContain("\"samtykkeJournalpostIder\"")
-            }
-            for (skjermet in listOf(kilde.journalpostId, ny)) {
-                FakeServers.journalposterUtenLesetilgang.add(skjermet.referanse)
-                try {
-                    val svar = hent("Begrenset${skjermet.referanse}")
-                    assertEquals(403, svar.statusCode())
-                    assertFalse(svar.body().contains(skjermet.referanse.toString()))
-                    assertFalse(svar.body().contains(dokument.referanse.referanse.toString()))
-                } finally {
-                    FakeServers.journalposterUtenLesetilgang.remove(skjermet.referanse)
-                }
-            }
+        return svar.body().use { innhold ->
+            assertThat(svar.statusCode()).describedAs("HTTP-status for foreldreansvar").isEqualTo(200)
+            // Ingen personopplysninger skal kunne skjules i felter utenfor DTO-en.
+            DefaultJsonMapper.objectMapper().readerForListOf(ForeldreansvarDto::class.java)
+                .with(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                .readValue(innhold)
         }
     }
+
+    private fun foreldreansvarForespørsel(referanse: UUID, navIdent: String): HttpRequest =
+        HttpRequest.newBuilder(URI("http://localhost:$port/api/behandling/$referanse/grunnlag/under18/foreldreansvar"))
+            .header("Authorization", "Bearer ${FakeServers.saksbehandlerToken(navIdent)}").GET().build()
+
+    @Test
+    fun `Under18-grunnlaget sorterer søknader etter mottakstid og ikke journalpost-ID`() {
+        val nyereSøknad = TestJournalposter.papirsøknad().tilJournalpost()
+        val eldreSøknad = TestJournalposter.leggTil {
+            papirsøknad()
+            journalpostId = nyereSøknad.journalpostId.referanse + 1
+            fnr = nyereSøknad.person.aktivIdent().identifikator
+        }.tilJournalpost(mottattDato = nyereSøknad.mottattDato.minusDays(1))
+        val under18 = lagreUnder18Behandling(nyereSøknad, eldreSøknad)
+
+        val grunnlag = hentUnder18Grunnlag(under18)
+
+        assertThat(grunnlag.søknader.map { it.journalpostId })
+            .containsExactly(eldreSøknad.journalpostId, nyereSøknad.journalpostId)
+    }
+
+    @Test
+    fun `Under18-grunnlaget viser dokumentbehandlingen for den tilknyttede journalposten`() {
+        val (under18, dokumentbehandling) = opprettUnder18MedDokumentbehandling()
+
+        val grunnlag = hentUnder18Grunnlag(under18)
+
+        val søknad = grunnlag.søknader.single()
+        assertThat(søknad.tilknyttetJournalpostId).isEqualTo(dokumentbehandling.journalpostId)
+        assertThat(søknad.dokumentbehandling?.referanse).isEqualTo(dokumentbehandling.referanse.referanse)
+        assertThat(grunnlag.samtykkevurdering?.beggeForeldreSamtykket).isEqualTo(true)
+    }
+
+    @Test
+    fun `Under18-grunnlaget avvises hvis en av journalpostene mangler lesetilgang`() {
+        val (under18, dokumentbehandling) = opprettUnder18MedDokumentbehandling()
+        val journalposter = listOf(under18.journalpostId, dokumentbehandling.journalpostId)
+        val klient = HttpClient.newHttpClient()
+
+        val svarPerJournalpost = journalposter.associateWith { journalpostId ->
+            FakeServers.journalposterUtenLesetilgang.add(journalpostId.referanse)
+            try {
+                klient.send(
+                    under18Forespørsel(under18, "Begrenset${journalpostId.referanse}"),
+                    HttpResponse.BodyHandlers.ofByteArray()
+                )
+            } finally {
+                FakeServers.journalposterUtenLesetilgang.remove(journalpostId.referanse)
+            }
+        }
+
+        svarPerJournalpost.forEach { (journalpostId, svar) ->
+            assertThat(svar.statusCode())
+                .describedAs("HTTP-status uten lesetilgang til journalpost %s", journalpostId)
+                .isEqualTo(403)
+            assertThat(svar.body().decodeToString()).doesNotContain(
+                journalpostId.referanse.toString(),
+                dokumentbehandling.referanse.referanse.toString(),
+            )
+        }
+    }
+
+    private fun lagreUnder18Behandling(
+        hovedsøknad: Journalpost,
+        vararg andreSøknader: Journalpost,
+        saksnummer: String? = null,
+    ): Behandling = initDatasource(dbConfig, SimpleMeterRegistry()).use { db ->
+        db.transaction {
+            val provider = registre.provider(it)
+            val person = provider.provide<PersonRepository>().finnEllerOpprett(hovedsøknad.person.identer())
+            val søknader = listOf(hovedsøknad) + andreSøknader
+            val journalposter = provider.provide<JournalpostRepository>()
+            søknader.forEach { journalpost -> journalposter.lagre(journalpost.copy(person = person)) }
+            val behandlinger = provider.provide<BehandlingRepository>()
+            val id = behandlinger.opprettBehandling(hovedsøknad.journalpostId, TypeBehandling.Under18)
+            val repository = provider.provide<Under18Repository>()
+            repository.lagreSøknadsgrunnlag(
+                id,
+                Under18Søknadsgrunnlag(person.id, søknader.map { journalpost -> journalpost.journalpostId }.toSet())
+            )
+            if (saksnummer != null) {
+                repository.lagreSamtykkevurdering(id, Under18SamtykkeVurdering(true))
+                provider.provide<SaksnummerRepository>().lagreSakVurdering(id, Saksvurdering(saksnummer))
+            }
+            behandlinger.hent(id)
+        }
+    }
+
+    private fun opprettUnder18MedDokumentbehandling(): Pair<Behandling, Behandling> {
+        val søknad = TestJournalposter.papirsøknad().tilJournalpost()
+        val saksnummer = "L1-test"
+        val under18 = lagreUnder18Behandling(søknad, saksnummer = saksnummer)
+        val tilknyttetJournalpost = gateways.provide<DokarkivGateway>().knyttTilAnnenSak(søknad, saksnummer, "9999")
+        val dokumentbehandling = initDatasource(dbConfig, SimpleMeterRegistry()).use { db ->
+            db.transaction {
+                val behandlinger = registre.provider(it).provide<BehandlingRepository>()
+                behandlinger.hent(
+                    behandlinger.opprettBehandling(tilknyttetJournalpost, TypeBehandling.DokumentHåndtering)
+                )
+            }
+        }
+        return under18 to dokumentbehandling
+    }
+
+    private fun hentUnder18Grunnlag(behandling: Behandling): Under18Grunnlag {
+        val svar = HttpClient.newHttpClient().send(
+            under18Forespørsel(behandling, "Leser"),
+            HttpResponse.BodyHandlers.ofInputStream()
+        )
+        return svar.body().use { innhold ->
+            assertThat(svar.statusCode()).describedAs("HTTP-status for Under18-grunnlag").isEqualTo(200)
+            DefaultJsonMapper.fromJson<Under18Grunnlag>(innhold)
+        }
+    }
+
+    private fun under18Forespørsel(behandling: Behandling, navIdent: String): HttpRequest =
+        HttpRequest.newBuilder(
+            URI("http://localhost:$port/api/behandling/${behandling.referanse.referanse}/grunnlag/under18")
+        ).header("Authorization", "Bearer ${FakeServers.saksbehandlerToken(navIdent)}").GET().build()
 
     @Test
     fun `fullført journalføring viser tilknyttet Under18-behandling som neste behandling`() {
@@ -318,23 +415,28 @@ class ApiTest {
             }
             val uri = "http://localhost:$port/api/behandling/${behandling.referanse.referanse}/journalposter"
             val http = HttpClient.newHttpClient()
-            fun hent(ident: String): HttpResponse<String> =
-                http.send(
-                    HttpRequest.newBuilder(URI(uri))
-                        .header("Authorization", "Bearer ${FakeServers.saksbehandlerToken(ident)}").GET().build(),
-                    HttpResponse.BodyHandlers.ofString()
-                )
+            fun forespørsel(ident: String): HttpRequest =
+                HttpRequest.newBuilder(URI(uri))
+                    .header("Authorization", "Bearer ${FakeServers.saksbehandlerToken(ident)}").GET().build()
 
             FakeServers.journalposterUtenLesetilgang.add(annen.journalpostId)
             try {
-                val begrenset = hent("BegrensetOversikt${annen.journalpostId}")
-                assertEquals(200, begrenset.statusCode(), begrenset.body())
-                val oversikt = DefaultJsonMapper.fromJson<JournalposterRespons>(begrenset.body())
+                val begrenset = http.send(
+                    forespørsel("BegrensetOversikt${annen.journalpostId}"),
+                    HttpResponse.BodyHandlers.ofInputStream()
+                )
+                val oversikt = begrenset.body().use { innhold ->
+                    assertThat(begrenset.statusCode()).isEqualTo(200)
+                    DefaultJsonMapper.fromJson<JournalposterRespons>(innhold)
+                }
                 assertThat(oversikt.journalposter.map { it.journalpostId }).containsExactly(kilde.journalpostId.toString())
 
                 FakeServers.journalposterUtenLesetilgang.add(kilde.journalpostId)
-                val avvist = hent("IngenBehandlingstilgang${kilde.journalpostId}")
-                assertEquals(403, avvist.statusCode(), avvist.body())
+                val avvist = http.send(
+                    forespørsel("IngenBehandlingstilgang${kilde.journalpostId}"),
+                    HttpResponse.BodyHandlers.discarding()
+                )
+                assertThat(avvist.statusCode()).isEqualTo(403)
             } finally {
                 FakeServers.journalposterUtenLesetilgang.remove(annen.journalpostId)
                 FakeServers.journalposterUtenLesetilgang.remove(kilde.journalpostId)

@@ -16,6 +16,7 @@ data class Under18Grunnlag(
     val aldersgrunnlag: Under18Aldersgrunnlag?,
     val søknadsavklaring: Under18Søknadsavklaring?,
     val samtykkevurdering: Under18SamtykkeVurdering?,
+    // Eldste mottatte søknad først, også etter at dokumentbehandlingene er opprettet.
     val søknader: List<Under18SøknadDto>,
 )
 

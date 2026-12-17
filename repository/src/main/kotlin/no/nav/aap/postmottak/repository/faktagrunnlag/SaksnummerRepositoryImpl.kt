@@ -23,7 +23,7 @@ class SaksnummerRepositoryImpl(private val connection: DBConnection) : Saksnumme
     }
 
     override fun hentKelvinSaker(behandlingId: BehandlingId): List<Saksinfo> =
-        connection.queryList<Saksinfo>(
+        connection.queryList(
             """
             SELECT s.* FROM (
                 SELECT ID FROM INNHENTEDE_SAKER_FOR_BEHANDLING WHERE BEHANDLING_ID = ?
