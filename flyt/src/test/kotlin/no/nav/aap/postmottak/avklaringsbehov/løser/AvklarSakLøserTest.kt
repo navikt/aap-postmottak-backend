@@ -153,15 +153,15 @@ internal class AvklarSakLøserTest {
             avsenderMottaker = AvsenderMottakerDto(
                 id = null,
                 idType = AvsenderMottakerDto.IdType.ORGNR,
-                navn = "Organisasjon",
+                navn = null,
             ),
         )
 
-        val exception = assertThrows<UgyldigForespørselException> {
+        val exception = assertThrows<IllegalArgumentException> {
             avklarSakLøser.løs(kontekst, løsning)
         }
 
-        assertThat(exception).hasMessage("Organisasjonsnummer må bestå av 9 siffer.")
+        assertThat(exception).hasMessage("AvsenderMottaker er ikke gyldig")
         verify { saksnummerRepository wasNot Called }
         verify { behandlingsflytGateway wasNot Called }
     }
