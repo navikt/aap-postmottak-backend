@@ -12,10 +12,13 @@ import io.ktor.server.routing.*
 import no.nav.aap.arenaoppslag.kontrakt.apiv1.ArenaVedtak
 import no.nav.aap.arenaoppslag.kontrakt.apiv1.HarHistorikkRequest
 import no.nav.aap.arenaoppslag.kontrakt.apiv1.HistorikkStatusDetaljResponse
+import no.nav.aap.arenaoppslag.kontrakt.apiv1.SakOgVedtakInfoRequest
+import no.nav.aap.arenaoppslag.kontrakt.apiv1.SakOgVedtakInfoResponse
 import no.nav.aap.arenaoppslag.kontrakt.apiv1.SignifikantHistorikkRequest
 import no.nav.aap.arenaoppslag.kontrakt.apiv1.SisteSakDetaljer
 import no.nav.aap.arenaoppslag.kontrakt.apiv1.SisteUtbetalingerRequest
 import no.nav.aap.arenaoppslag.kontrakt.apiv1.VedtakMedMaksdato
+import no.nav.aap.postmottak.test.modell.TestArenaSak
 import no.nav.aap.postmottak.test.modell.TestPersoner
 
 fun Application.arenaoppslagFake() {
@@ -86,44 +89,23 @@ fun Application.arenaoppslagFake() {
                 return@post
             }
 
-            val sisteVedtak = arenaSak.sisteVedtak
             call.respond(
                 HistorikkStatusDetaljResponse(
                     telleverk = null,
-                    sisteSakOgVedtak = SisteSakDetaljer(
-                        sakId = arenaSak.sakId,
-                        saknummer = arenaSak.saknummer,
-                        sakStatus = arenaSak.sakStatus,
-                        sakRegistrert = arenaSak.sakRegistrert,
-                        sakAvsluttet = arenaSak.sakAvsluttet,
-                        unntaksvilkaarInnvilget = null,
-                        unntaksvilkaarGjelderFra = null,
-                        sisteVedtak = VedtakMedMaksdato(
-                            vedtakId = sisteVedtak.vedtakId,
-                            aktfaseKode = sisteVedtak.aktfaseKode,
-                            vedtaktypeKode = sisteVedtak.vedtaktypeKode,
-                            vedtakstatuskode = sisteVedtak.vedtakstatuskode,
-                            fra = sisteVedtak.fra,
-                            til = sisteVedtak.til,
-                            maxdatoOrdinaer = sisteVedtak.maxdatoOrdinaer,
-                            maxdatoUnntak = sisteVedtak.maxdatoUnntak,
-                            maxdatoAap = sisteVedtak.maxdatoAap,
-                        ),
-                        vedtakene = listOf(
-                            ArenaVedtak(
-                                sakId = arenaSak.sakId,
-                                vedtaktypeKode = sisteVedtak.vedtaktypeKode,
-                                statusKode = sisteVedtak.vedtakstatuskode,
-                                fraOgMed = sisteVedtak.fra,
-                                tilDato = sisteVedtak.til,
-                                rettighetkode = "AAP",
-                                utfallkode = "JA",
-                                vedtakId = sisteVedtak.vedtakId,
-                                aktivitetsfaseKode = sisteVedtak.aktfaseKode,
-                            )
-                        ),
-                    ),
+                    sisteSakOgVedtak = arenaSak.tilSisteSakDetaljer(),
                     sisteUtbetalingDato = arenaSak.sisteUtbetalingsdato,
+                )
+            )
+        }
+
+        post("/api/v1/person/historikk/status/sak-og-vedtak-info") {
+            val request = call.receive<SakOgVedtakInfoRequest>()
+            val arenaSak = TestPersoner.hentPerson(request.personidentifikator)?.arenaSak
+
+            call.respond(
+                SakOgVedtakInfoResponse(
+                    sisteSakOgVedtak = arenaSak?.tilSisteSakDetaljer(),
+                    harVedtakUnderBehandling = false,
                 )
             )
         }
@@ -142,3 +124,37 @@ fun Application.arenaoppslagFake() {
 
     }
 }
+
+private fun TestArenaSak.tilSisteSakDetaljer(): SisteSakDetaljer = SisteSakDetaljer(
+    sakId = sakId,
+    saknummer = saknummer,
+    sakStatus = sakStatus,
+    sakRegistrert = sakRegistrert,
+    sakAvsluttet = sakAvsluttet,
+    unntaksvilkaarInnvilget = null,
+    unntaksvilkaarGjelderFra = null,
+    sisteVedtak = VedtakMedMaksdato(
+        vedtakId = sisteVedtak.vedtakId,
+        aktfaseKode = sisteVedtak.aktfaseKode,
+        vedtaktypeKode = sisteVedtak.vedtaktypeKode,
+        vedtakstatuskode = sisteVedtak.vedtakstatuskode,
+        fra = sisteVedtak.fra,
+        til = sisteVedtak.til,
+        maxdatoOrdinaer = sisteVedtak.maxdatoOrdinaer,
+        maxdatoUnntak = sisteVedtak.maxdatoUnntak,
+        maxdatoAap = sisteVedtak.maxdatoAap,
+    ),
+    vedtakene = listOf(
+        ArenaVedtak(
+            sakId = sakId,
+            vedtaktypeKode = sisteVedtak.vedtaktypeKode,
+            statusKode = sisteVedtak.vedtakstatuskode,
+            fraOgMed = sisteVedtak.fra,
+            tilDato = sisteVedtak.til,
+            rettighetkode = "AAP",
+            utfallkode = "JA",
+            vedtakId = sisteVedtak.vedtakId,
+            aktivitetsfaseKode = sisteVedtak.aktfaseKode,
+        )
+    ),
+)
