@@ -15,6 +15,7 @@ internal object ValiderBehandlingTilstand {
     ) {
         validerStatus(behandling.status())
         if (avklaringsbehov != null) {
+            validerVentepunkt(avklaringsbehov, eksisterenedeAvklaringsbehov)
             if (!eksisterenedeAvklaringsbehov.map { a -> a.definisjon }
                     .contains(avklaringsbehov) && !avklaringsbehov.erFrivillig()) {
                 throw IllegalArgumentException("Forsøker løse avklaringsbehov $avklaringsbehov ikke knyttet til behandlingen, har $eksisterenedeAvklaringsbehov")
@@ -27,6 +28,14 @@ internal object ValiderBehandlingTilstand {
                     }"
                 )
             }
+        }
+    }
+
+    private fun validerVentepunkt(definisjon: Definisjon, eksisterendeAvklaringsbehov: List<Avklaringsbehov>) {
+        if (definisjon.type == Definisjon.BehovType.VENTEPUNKT &&
+            eksisterendeAvklaringsbehov.none { it.definisjon == definisjon && it.erÅpent() }
+        ) {
+            throw UgyldigForespørselException("Behandlingen er ikke lenger på vent av denne grunnen.")
         }
     }
 

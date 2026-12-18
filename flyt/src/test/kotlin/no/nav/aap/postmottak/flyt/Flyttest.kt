@@ -79,6 +79,7 @@ import no.nav.aap.postmottak.test.fakes.TestJournalposter
 import no.nav.aap.postmottak.test.fakes.vedlegg
 import no.nav.aap.postmottak.gateway.Sakstype
 import no.nav.aap.postmottak.avklaringsbehov.løsning.AvklarUnder18SamtykkeLøsning
+import no.nav.aap.postmottak.avklaringsbehov.løsning.TaAvUnder18SamtykkeventLøsning
 import no.nav.aap.postmottak.avklaringsbehov.løsning.AvklarUnder18SøknadLøsning
 import no.nav.aap.postmottak.faktagrunnlag.register.personopplysninger.Fødselsdato
 import no.nav.aap.postmottak.kontrakt.avklaringsbehov.Status.AVSLUTTET
@@ -493,6 +494,28 @@ class Flyttest : WithDependencies {
         assertThat(avsluttetVentHistorikk.last().endretAv).isEqualTo(SYSTEMBRUKER.ident)
 
         verifiserDokumentbehandlingOpprettet(behandling)
+    }
+
+    @Test
+    fun `under18 - saksbehandler kan ta av samtykkevent uten å registrere samtykke`() {
+        val behandling = opprettUnder18Behandling(LocalDate.now().minusYears(18).plusWeeks(1))
+
+        behandling
+            .løsAvklaringsBehov(AvklarUnder18SamtykkeLøsning(beggeForeldreSamtykket = false))
+            .verifiserErPåVent { assertThat(it).containsExactly(Definisjon.VENT_PA_UNDER18_SAMTYKKE) }
+
+        val bruker = Bruker("SAKSBEHANDLER")
+        hentBehandling(behandling.id)
+            .løsAvklaringsBehov(TaAvUnder18SamtykkeventLøsning(), bruker)
+            .verifiserIkkePåVent()
+            .sjekkÅpentAvklaringsbehov(Definisjon.AVKLAR_UNDER18_SAMTYKKE)
+
+        val avsluttetVent = dataSource.transaction(readOnly = true) { connection ->
+            hentAvklaringsbehov(behandling.id, connection)
+                .hentBehovForDefinisjon(Definisjon.VENT_PA_UNDER18_SAMTYKKE)!!.historikk.last()
+        }
+        assertThat(avsluttetVent.status).isEqualTo(AVSLUTTET)
+        assertThat(avsluttetVent.endretAv).isEqualTo(bruker.ident)
     }
 
     @Test
@@ -1067,7 +1090,12 @@ class Flyttest : WithDependencies {
 
             if (avklaringsbehovene.erSattPåVent()) {
                 val avklaringsbehov = avklaringsbehovene.hentVentepunkter().first()
-                Venteinformasjon(avklaringsbehov.frist(), avklaringsbehov.begrunnelse(), avklaringsbehov.grunn())
+                Venteinformasjon(
+                    avklaringsbehov.definisjon,
+                    avklaringsbehov.frist(),
+                    avklaringsbehov.begrunnelse(),
+                    avklaringsbehov.grunn(),
+                )
             } else {
                 null
             }
