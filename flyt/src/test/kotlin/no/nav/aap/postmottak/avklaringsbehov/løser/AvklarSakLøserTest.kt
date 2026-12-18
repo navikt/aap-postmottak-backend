@@ -153,17 +153,50 @@ internal class AvklarSakLøserTest {
             avsenderMottaker = AvsenderMottakerDto(
                 id = null,
                 idType = AvsenderMottakerDto.IdType.ORGNR,
-                navn = "Organisasjon",
+                navn = null,
             ),
         )
 
-        val exception = assertThrows<UgyldigForespørselException> {
+        val exception = assertThrows<IllegalArgumentException> {
             avklarSakLøser.løs(kontekst, løsning)
         }
 
-        assertThat(exception).hasMessage("Organisasjonsnummer må bestå av 9 siffer.")
+        assertThat(exception).hasMessage("AvsenderMottaker er ikke gyldig")
         verify { saksnummerRepository wasNot Called }
         verify { behandlingsflytGateway wasNot Called }
+    }
+
+    @Test
+    fun `organisasjonsnummer uten id godtas når navn er oppgitt`() {
+        val kontekst = opprettKontekst()
+        val avsenderMottaker = AvsenderMottakerDto(
+            id = null,
+            idType = AvsenderMottakerDto.IdType.ORGNR,
+            navn = "Organisasjon",
+        )
+        val løsning = AvklarSaksnummerLøsning(
+            saksnummer = "12345",
+            avsenderMottaker = avsenderMottaker,
+        )
+
+        justRun { saksnummerRepository.lagreSakVurdering(kontekst.kontekst.behandlingId, any()) }
+
+        val resultat = avklarSakLøser.løs(kontekst, løsning)
+
+        assertThat(resultat.begrunnelse).contains("Dokument er tildelt sak")
+        verify(exactly = 1) {
+            saksnummerRepository.lagreSakVurdering(
+                kontekst.kontekst.behandlingId,
+                Saksvurdering(
+                    saksnummer = "12345",
+                    generellSak = false,
+                    opprettetNy = false,
+                    journalposttittel = løsning.journalposttittel,
+                    avsenderMottaker = avsenderMottaker,
+                    dokumenter = løsning.dokumenter,
+                ),
+            )
+        }
     }
 
     private fun opprettKontekst() =
