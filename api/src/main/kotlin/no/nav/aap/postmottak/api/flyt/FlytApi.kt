@@ -232,9 +232,10 @@ fun NormalOpenAPIRoute.flytApi(
                     if (avklaringsbehovene.erSattPåVent()) {
                         val avklaringsbehov = ventepunkter.first()
                         Venteinformasjon(
+                            avklaringsbehov.definisjon,
                             avklaringsbehov.frist(),
                             avklaringsbehov.begrunnelse(),
-                            avklaringsbehov.grunn()
+                            avklaringsbehov.grunn(),
                         )
                     } else {
                         null
