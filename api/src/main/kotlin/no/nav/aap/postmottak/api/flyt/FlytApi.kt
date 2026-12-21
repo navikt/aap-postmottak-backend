@@ -20,7 +20,6 @@ import no.nav.aap.postmottak.avklaringsbehov.FrivilligeAvklaringsbehov
 import no.nav.aap.postmottak.flyt.flate.visning.DynamiskStegGruppeVisningService
 import no.nav.aap.postmottak.flyt.flate.visning.ProsesseringStatus
 import no.nav.aap.postmottak.flyt.flate.visning.Visning
-import no.nav.aap.postmottak.flyt.utledType
 import no.nav.aap.postmottak.hendelse.mottak.BehandlingHendelseHåndterer
 import no.nav.aap.postmottak.hendelse.mottak.BehandlingSattPåVent
 import no.nav.aap.postmottak.journalpostogbehandling.behandling.Behandling
@@ -99,7 +98,7 @@ fun NormalOpenAPIRoute.flytApi(
                         behandlingRepository,
                         repositoryProvider.provide<Under18Repository>()
                     )
-                    val flyt = utledType(behandling.typeBehandling).flyt()
+                    val flyt = behandling.flyt()
 
                     val stegGrupper: Map<StegGruppe, List<StegType>> =
                         flyt.stegene().groupBy { steg -> steg.gruppe }

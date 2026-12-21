@@ -79,7 +79,7 @@ class FlytOrkestrator(
 
         avklaringsbehovene.validateTilstand(behandling = behandling)
 
-        val behandlingFlyt = utledFlytFra(behandling)
+        val behandlingFlyt = behandling.flyt()
 
         behandlingFlyt.forberedFlyt(behandling.aktivtSteg())
 
@@ -136,7 +136,7 @@ class FlytOrkestrator(
             behov.forEach { avklaringsbehovene.løsAvklaringsbehov(it.definisjon, "", SYSTEMBRUKER.ident) }
         }
 
-        val behandlingFlyt = utledFlytFra(behandling)
+        val behandlingFlyt = behandling.flyt()
 
         var gjeldendeSteg = behandlingFlyt.forberedFlyt(behandling.aktivtSteg())
 
@@ -217,7 +217,7 @@ class FlytOrkestrator(
     }
 
     internal fun forberedLøsingAvBehov(definisjoner: Definisjon, behandling: Behandling, kontekst: FlytKontekst) {
-        val flyt = utledFlytFra(behandling)
+        val flyt = behandling.flyt()
         flyt.forberedFlyt(behandling.aktivtSteg())
 
         val avklaringsbehovene = avklaringsbehovRepository.hentAvklaringsbehovene(kontekst.behandlingId)
@@ -292,7 +292,4 @@ class FlytOrkestrator(
             }
         check(uhåndterteBehov.isEmpty()) { "Har uhåndterte behov som skulle vært håndtert før nåværende steg = '$nesteSteg'" }
     }
-
-    private fun utledFlytFra(behandling: Behandling) = utledType(behandling.typeBehandling).flyt()
-
 }
