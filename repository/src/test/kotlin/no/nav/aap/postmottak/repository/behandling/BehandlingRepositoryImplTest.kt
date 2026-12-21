@@ -58,7 +58,7 @@ class BehandlingRepositoryImplTest {
             val behandlingId =
                 behandlingRepository.opprettBehandling(JournalpostId(11111), TypeBehandling.Journalføring)
 
-            behandlingRepository.loggBesøktSteg(
+            behandlingRepository.leggTilNyttAktivtSteg(
                 behandlingId, StegTilstand(
                     stegStatus = StegStatus.AVKLARINGSPUNKT,
                     stegType = StegType.DIGITALISER_DOKUMENT

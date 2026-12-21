@@ -35,7 +35,6 @@ fun NormalOpenAPIRoute.behandlingDriftApi(
     repositoryRegistry: RepositoryRegistry,
     gatewayProvider: GatewayProvider
 ) {
-    data class KjorFraSteg(val steg: StegType)
     route("/behandling/{referanse}/kjor-fra-steg") {
         authorizedPost<BehandlingsreferansePathParam, Unit, KjorFraSteg>(
             AuthorizationParamPathConfig(
@@ -84,7 +83,7 @@ fun NormalOpenAPIRoute.behandlingDriftApi(
     }
 }
 
-
+internal data class KjorFraSteg(val steg: StegType)
 private class Driftsfunksjoner(
     private val taSkriveLåsRepository: TaSkriveLåsRepository,
     private val behandlingRepository: BehandlingRepository,

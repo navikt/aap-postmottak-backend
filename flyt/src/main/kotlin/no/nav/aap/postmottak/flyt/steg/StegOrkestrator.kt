@@ -210,7 +210,7 @@ class StegOrkestrator(
     ) {
         val førStatus = behandling.status()
         behandling.visit(nyStegTilstand)
-        behandlingRepository.loggBesøktSteg(behandlingId = behandling.id, nyStegTilstand)
+        behandlingRepository.leggTilNyttAktivtSteg(behandlingId = behandling.id, nyStegTilstand)
         val etterStatus = nyStegTilstand.steg().status
         if (førStatus != etterStatus) {
             behandlingRepository.oppdaterBehandlingStatus(behandlingId = behandling.id, status = etterStatus)

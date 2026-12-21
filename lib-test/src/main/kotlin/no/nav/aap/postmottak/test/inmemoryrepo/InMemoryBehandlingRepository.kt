@@ -60,19 +60,7 @@ object InMemoryBehandlingRepository : BehandlingRepository {
     override fun oppdaterBehandlingStatus(behandlingId: BehandlingId, status: Status) =
         error("Statusoppdatering støttes ikke")
 
-    override fun loggBesøktSteg(behandlingId: BehandlingId, tilstand: StegTilstand) {
+    override fun leggTilNyttAktivtSteg(behandlingId: BehandlingId, tilstand: StegTilstand) {
         hent(behandlingId).visit(tilstand)
-    }
-
-
-    override fun leggTilNyttAktivtSteg(
-        behandlingId: BehandlingId,
-        tilstand: StegTilstand
-    ) {
-        synchronized(lock) {
-            val stegHistorikk = memoryStegHistorikk[behandlingId].orEmpty()
-            check(stegHistorikk.all { it <= tilstand })
-            memoryStegHistorikk[behandlingId] = stegHistorikk.plus(tilstand).sorted()
-        }
     }
 }
