@@ -1,5 +1,7 @@
 package no.nav.aap.postmottak.journalpostogbehandling.behandling
 
+import no.nav.aap.postmottak.flyt.BehandlingFlyt
+import no.nav.aap.postmottak.flyt.flyt
 import no.nav.aap.postmottak.journalpostogbehandling.flyt.FlytKontekst
 import no.nav.aap.postmottak.journalpostogbehandling.flyt.StegStatus
 import no.nav.aap.postmottak.kontrakt.behandling.Status
@@ -24,6 +26,8 @@ class Behandling(
         return FlytKontekst(journalpostId, id, typeBehandling)
     }
 
+    fun flyt(): BehandlingFlyt = typeBehandling.flyt()
+    
     fun visit(stegTilstand: StegTilstand) {
         check(stegTilstand.aktiv) {"Utviklerfeil, prøver legge til steg med aktivtflagg false."}
 

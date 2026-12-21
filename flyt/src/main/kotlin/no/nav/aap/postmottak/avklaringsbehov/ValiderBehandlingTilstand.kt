@@ -1,7 +1,6 @@
 package no.nav.aap.postmottak.avklaringsbehov
 
 import no.nav.aap.komponenter.httpklient.exception.UgyldigForespørselException
-import no.nav.aap.postmottak.flyt.utledType
 import no.nav.aap.postmottak.journalpostogbehandling.behandling.Behandling
 import no.nav.aap.postmottak.kontrakt.avklaringsbehov.Definisjon
 import no.nav.aap.postmottak.kontrakt.behandling.Status
@@ -20,7 +19,7 @@ internal object ValiderBehandlingTilstand {
                     .contains(avklaringsbehov) && !avklaringsbehov.erFrivillig()) {
                 throw IllegalArgumentException("Forsøker løse avklaringsbehov $avklaringsbehov ikke knyttet til behandlingen, har $eksisterenedeAvklaringsbehov")
             }
-            val flyt = utledType(behandling.typeBehandling).flyt()
+            val flyt = behandling.flyt()
             if (!flyt.erStegFørEllerLik(avklaringsbehov.løsesISteg, behandling.aktivtSteg())) {
                 throw IllegalArgumentException(
                     "Forsøker løse avklaringsbehov $avklaringsbehov som er definert i et steg etter nåværende steg[${behandling.aktivtSteg()}] ${

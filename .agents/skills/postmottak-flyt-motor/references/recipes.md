@@ -79,7 +79,7 @@ Hold saksbehandlerens svar og resultatet fra informasjonskravet i separate tabel
 
 1. `kontrakt/.../behandling/TypeBehandling.kt` (med en identifikator). Serialiseres i hendelser, så mottakerne må kjenne den først.
 2. `object MinFlyt : BehandlingType` i `forretningsflyt/behandlingstyper/`: START_BEHANDLING først, `AvsluttBehandlingSteg` (IVERKSETTES) sist, etter konvensjon.
-3. Koble den i `utledType` (`flyt/BehandlingType.kt`; `when` er uttømmende).
+3. Koble den i `flyt` (`flyt/BehandlingType.kt`; `when` er uttømmende).
 4. Den som oppretter den: `behandlingRepository.opprettBehandling(journalpostId, type)`, eventuelt `GrunnlagKopierer.overfør`, deretter legge `ProsesserBehandlingJobbUtfører` i køen med `forBehandling(journalpostId, behandlingId)`.
 
 ## Legg til en dokumenttype med automatisk journalføring
