@@ -2,6 +2,7 @@ package no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.digitaliserin
 
 import no.nav.aap.behandlingsflyt.kontrakt.hendelse.InnsendingType
 import no.nav.aap.behandlingsflyt.kontrakt.hendelse.dokumenter.SøknadV0
+import no.nav.aap.komponenter.httpklient.exception.UgyldigForespørselException
 import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.sak.Saksvurdering
 import no.nav.aap.postmottak.gateway.serialiser
 import no.nav.aap.postmottak.test.fakes.TestJournalposter
@@ -33,7 +34,7 @@ class ManuellDigitaliseringTest {
         assertThat(vurdering).isEqualTo(
             Digitaliseringsvurdering(InnsendingType.SØKNAD, søknad.serialiser(), mottattDato, true)
         )
-        val feil = assertThrows<IllegalArgumentException> {
+        val feil = assertThrows<UgyldigForespørselException> {
             ManuellDigitalisering.lagVurdering(
                 journalpost = tidligereJournalpost,
                 kategori = InnsendingType.SØKNAD,
@@ -42,21 +43,19 @@ class ManuellDigitaliseringTest {
                 saksvurdering = null
             )
         }
-        assertThat(feil).hasMessageContaining("Søknadsdato kan ikke være etter registrert dato")
+        assertThat(feil).hasMessageContaining("Dato kan ikke være etter registrert dato")
     }
 
     @ParameterizedTest
     @CsvSource(
         "SØKNAD, null",
         "MELDEKORT, null",
-        "KLAGE, 2026-01-02",
-        "LEGEERKLÆRING, 2026-01-02",
         nullValues = ["null"]
     )
-    fun `krever søknadsdato bare for søknader og meldekort`(kategori: InnsendingType, søknadsdato: LocalDate?) {
+    fun `krever for søknader og meldekort`(kategori: InnsendingType, søknadsdato: LocalDate?) {
         val journalpost = TestJournalposter.leggTil().tilJournalpost(mottattDato = mottattDato)
 
-        val feil = assertThrows<IllegalArgumentException> {
+        val feil = assertThrows<UgyldigForespørselException> {
             ManuellDigitalisering.lagVurdering(
                 journalpost = journalpost,
                 kategori = kategori,
@@ -66,14 +65,37 @@ class ManuellDigitaliseringTest {
             )
         }
 
-        assertThat(feil).hasMessage("Søknadsdato skal kun settes for søknader eller meldekort")
+        assertThat(feil).hasMessage("Dato må settes")
     }
+
+    @ParameterizedTest
+    @CsvSource(
+        "KLAGE, 2026-01-02",
+        "LEGEERKLÆRING, 2026-01-02",
+        nullValues = ["null"]
+    )
+    fun `skal kun sette dato for søknader og meldekort`(kategori: InnsendingType, søknadsdato: LocalDate?) {
+        val journalpost = TestJournalposter.leggTil().tilJournalpost(mottattDato = mottattDato)
+
+        val feil = assertThrows<UgyldigForespørselException> {
+            ManuellDigitalisering.lagVurdering(
+                journalpost = journalpost,
+                kategori = kategori,
+                strukturertDokument = null,
+                søknadsdato = søknadsdato,
+                saksvurdering = null
+            )
+        }
+
+        assertThat(feil).hasMessage("Dato skal kun settes for søknader eller meldekort")
+    }
+
 
     @Test
     fun `avviser klage på nyopprettet sak`() {
         val journalpost = TestJournalposter.leggTil().tilJournalpost()
 
-        val feil = assertThrows<IllegalArgumentException> {
+        val feil = assertThrows<UgyldigForespørselException> {
             ManuellDigitalisering.lagVurdering(
                 journalpost = journalpost,
                 kategori = InnsendingType.KLAGE,

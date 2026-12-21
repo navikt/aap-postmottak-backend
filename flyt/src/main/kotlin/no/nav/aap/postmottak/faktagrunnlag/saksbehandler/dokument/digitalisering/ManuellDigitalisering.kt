@@ -1,6 +1,7 @@
 package no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.digitalisering
 
 import no.nav.aap.behandlingsflyt.kontrakt.hendelse.InnsendingType
+import no.nav.aap.komponenter.httpklient.exception.UgyldigForespørselException
 import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.sak.Saksvurdering
 import no.nav.aap.postmottak.gateway.DokumentTilMeldingParser
 import no.nav.aap.postmottak.gateway.serialiser
@@ -18,16 +19,20 @@ object ManuellDigitalisering {
         søknadsdato: LocalDate?,
         saksvurdering: Saksvurdering?
     ): Digitaliseringsvurdering {
-        require((søknadsdato == null) xor (kategori == InnsendingType.SØKNAD || kategori == InnsendingType.MELDEKORT)) {
-            "Søknadsdato skal kun settes for søknader eller meldekort"
+        if (søknadsdato != null && kategori !in listOf(InnsendingType.SØKNAD, InnsendingType.MELDEKORT)) {
+            throw UgyldigForespørselException("Dato skal kun settes for søknader eller meldekort")
         }
-        require(søknadsdato == null || !søknadsdato.isAfter(journalpost.mottattDato)) {
-            "Søknadsdato kan ikke være etter registrert dato. Søknadsdato: $søknadsdato. Mottatt-dato: ${journalpost.mottattDato}"
+        if (søknadsdato == null && kategori in listOf(InnsendingType.SØKNAD, InnsendingType.MELDEKORT)) {
+            throw UgyldigForespørselException("Dato må settes")
         }
+        if (søknadsdato != null && søknadsdato.isAfter(journalpost.mottattDato)) {
+            throw UgyldigForespørselException("Dato kan ikke være etter registrert dato. Søknadsdato: $søknadsdato. Mottatt-dato: ${journalpost.mottattDato}")
+        }
+
         if (kategori == InnsendingType.KLAGE) {
             checkNotNull(saksvurdering) { "Saksvurdering mangler ved digitalisering av klage" }
-            require(!saksvurdering.opprettetNy) {
-                "Klage skal knyttes mot eksisterende sak"
+            if (saksvurdering.opprettetNy) {
+                throw UgyldigForespørselException("Klage skal knyttes mot eksisterende sak")
             }
         }
 
