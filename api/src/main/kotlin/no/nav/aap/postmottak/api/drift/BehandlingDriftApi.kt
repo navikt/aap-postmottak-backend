@@ -102,8 +102,9 @@ private class Driftsfunksjoner(
     private val log = LoggerFactory.getLogger(javaClass)
 
     fun kjørFraSteg(behandling: Behandling, stegType: StegType) {
-        taSkriveLåsRepository.medLåstBehandling(behandling.id) {
-
+        taSkriveLåsRepository.medLåstBehandling(behandling.id) { skrivelås ->
+            val behandling = behandlingRepository.hent(skrivelås.id)
+            
             when {
                 behandling.status() != Status.UTREDES -> throw UgyldigForespørselException("kan ikke flytte steg i behandling: behandling må ha status ${Status.UTREDES}, men denne behandling har status ${behandling.status()}")
 
