@@ -24,19 +24,25 @@ import no.nav.aap.postmottak.journalpostogbehandling.lås.TaSkriveLåsRepository
 import no.nav.aap.postmottak.kontrakt.behandling.Status
 import no.nav.aap.postmottak.prosessering.ProsesserBehandlingJobbUtfører
 import no.nav.aap.tilgang.AuthorizationParamPathConfig
-import no.nav.aap.tilgang.BehandlingPathParam
 import no.nav.aap.tilgang.JournalpostPathParam
 import no.nav.aap.tilgang.Operasjon
 import no.nav.aap.tilgang.authorizedPost
 import org.slf4j.LoggerFactory
 import javax.sql.DataSource
 
-fun NormalOpenAPIRoute.behandlingDriftApi(dataSource: DataSource, repositoryRegistry: RepositoryRegistry, gatewayProvider: GatewayProvider) {
+fun NormalOpenAPIRoute.behandlingDriftApi(
+    dataSource: DataSource,
+    repositoryRegistry: RepositoryRegistry,
+    gatewayProvider: GatewayProvider
+) {
     data class KjorFraSteg(val steg: StegType)
     route("/behandling/{referanse}/kjor-fra-steg") {
-        authorizedPost<Behandlingsreferanse, Unit, KjorFraSteg>(
+        authorizedPost<BehandlingsreferansePathParam, Unit, KjorFraSteg>(
             AuthorizationParamPathConfig(
-                behandlingPathParam = BehandlingPathParam("referanse"),
+                journalpostPathParam = JournalpostPathParam(
+                    "referanse",
+                    journalpostIdFraBehandlingResolver(repositoryRegistry, dataSource)
+                ),
                 operasjon = Operasjon.DRIFTE
             )
         ) { params, request ->
