@@ -6,6 +6,7 @@ import no.nav.aap.postmottak.journalpostogbehandling.behandling.BehandlingId
 import no.nav.aap.postmottak.journalpostogbehandling.behandling.Behandlingsreferanse
 import no.nav.aap.postmottak.journalpostogbehandling.lås.BehandlingSkrivelås
 import no.nav.aap.postmottak.journalpostogbehandling.lås.TaSkriveLåsRepository
+import kotlin.text.toLong
 
 class TaSkriveLåsRepositoryImpl(private val connection: DBConnection): TaSkriveLåsRepository {
 
@@ -57,5 +58,14 @@ class TaSkriveLåsRepositoryImpl(private val connection: DBConnection): TaSkrive
                 require(it == 1)
             }
         }
+    }
+
+    override fun medLåstBehandling(
+        behandlingId: BehandlingId,
+        block: (BehandlingSkrivelås) -> Unit
+    ) {
+        val skrivelås = lås(behandlingId)
+        block(skrivelås)
+        verifiserSkrivelås(skrivelås)
     }
 }

@@ -238,4 +238,30 @@ from behandling b
         }
     }
 
+    override fun leggTilNyttAktivtSteg(behandlingId: BehandlingId, tilstand: StegTilstand) {
+        val query = """
+            WITH deaktivert AS (
+                UPDATE STEG_HISTORIKK SET aktiv = false WHERE behandling_id = ? AND aktiv = true
+                RETURNING id
+            )
+            INSERT INTO STEG_HISTORIKK (behandling_id, steg, status, aktiv, opprettet_tid)
+            SELECT ?, ?, ?, ?, ?
+            FROM (SELECT count(*) FROM deaktivert) AS forrige_steg
+        """.trimIndent()
+
+        connection.execute(query) {
+            setParams {
+                setLong(1, behandlingId.toLong())
+                setLong(2, behandlingId.toLong())
+                setEnumName(3, tilstand.steg())
+                setEnumName(4, tilstand.status())
+                setBoolean(5, true)
+                setLocalDateTime(6, LocalDateTime.now())
+            }
+            setResultValidator {
+                require(it == 1)
+            }
+        }
+    }
+
 }

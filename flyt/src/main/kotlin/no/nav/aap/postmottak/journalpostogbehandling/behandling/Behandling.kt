@@ -10,7 +10,6 @@ import no.nav.aap.postmottak.kontrakt.journalpost.JournalpostId
 import no.nav.aap.postmottak.kontrakt.steg.StegType
 import java.time.LocalDateTime
 
-
 class Behandling(
     val id: BehandlingId,
     val journalpostId: JournalpostId,
@@ -19,17 +18,19 @@ class Behandling(
     val opprettetTidspunkt: LocalDateTime,
     val versjon: Long = 0,
     val referanse: BehandlingsreferansePathParam,
-    val typeBehandling: TypeBehandling
+    val typeBehandling: TypeBehandling,
 ) : Comparable<Behandling> {
+
+    fun typeBehandling(): TypeBehandling = typeBehandling
 
     fun flytKontekst(): FlytKontekst {
         return FlytKontekst(journalpostId, id, typeBehandling)
     }
 
     fun flyt(): BehandlingFlyt = typeBehandling.flyt()
-    
+
     fun visit(stegTilstand: StegTilstand) {
-        check(stegTilstand.aktiv) {"Utviklerfeil, prøver legge til steg med aktivtflagg false."}
+        check(stegTilstand.aktiv) { "Utviklerfeil, prøver legge til steg med aktivtflagg false." }
 
         if (stegHistorikk.isEmpty() || aktivtStegTilstand() != stegTilstand) {
             stegHistorikk.filter { tilstand -> tilstand.aktiv }.forEach { tilstand -> tilstand.deaktiver() }
