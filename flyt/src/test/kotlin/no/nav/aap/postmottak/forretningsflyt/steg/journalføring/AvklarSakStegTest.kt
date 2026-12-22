@@ -156,7 +156,7 @@ class AvklarSakStegTest {
 
     @Test
     fun `eksisterende saksvurdering med ugyldig orgnummer krever ny avklaring`() {
-        val resultat = utførMedEksisterendeVurdering(orgnummer = "12345")
+        val resultat = utførMedEksisterendeVurdering(AvsenderMottakerDto("12345", AvsenderMottakerDto.IdType.ORGNR))
 
         val funnetAvklaringsbehov = resultat.transisjon() as FunnetAvklaringsbehov
         assertThat(funnetAvklaringsbehov.avklaringsbehov()).isEqualTo(Definisjon.AVKLAR_SAK)
@@ -164,12 +164,27 @@ class AvklarSakStegTest {
 
     @Test
     fun `eksisterende saksvurdering med gyldig orgnummer går videre`() {
-        val resultat = utførMedEksisterendeVurdering(orgnummer = "123456789")
+        val resultat = utførMedEksisterendeVurdering(AvsenderMottakerDto("123456789", AvsenderMottakerDto.IdType.ORGNR))
 
         assertThat(resultat).isEqualTo(Fullført)
     }
 
-    private fun utførMedEksisterendeVurdering(orgnummer: String): StegResultat {
+    @Test
+    fun `eksisterende saksvurdering med ugyldig fødselsnummer krever ny avklaring`() {
+        val resultat = utførMedEksisterendeVurdering(AvsenderMottakerDto("12345", AvsenderMottakerDto.IdType.FNR))
+
+        val funnetAvklaringsbehov = resultat.transisjon() as FunnetAvklaringsbehov
+        assertThat(funnetAvklaringsbehov.avklaringsbehov()).isEqualTo(Definisjon.AVKLAR_SAK)
+    }
+
+    @Test
+    fun `eksisterende saksvurdering med gyldig fødselsnummer går videre`() {
+        val resultat = utførMedEksisterendeVurdering(AvsenderMottakerDto("12345678901", AvsenderMottakerDto.IdType.FNR))
+
+        assertThat(resultat).isEqualTo(Fullført)
+    }
+
+    private fun utførMedEksisterendeVurdering(avsenderMottaker: AvsenderMottakerDto): StegResultat {
         val journalpost = TestJournalposter.papirsøknad().tilJournalpost()
         val behandlingId = InMemoryBehandlingRepository.opprettBehandling(journalpost.journalpostId, TypeBehandling.Journalføring)
         InMemoryJournalpostRepository.lagre(journalpost)
@@ -179,7 +194,7 @@ class AvklarSakStegTest {
             behandlingId,
             Saksvurdering(
                 saksnummer = "saksnummer",
-                avsenderMottaker = AvsenderMottakerDto(orgnummer, AvsenderMottakerDto.IdType.ORGNR),
+                avsenderMottaker = avsenderMottaker,
             )
         )
         val steg = AvklarSakSteg(

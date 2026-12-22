@@ -184,6 +184,12 @@ data class AvsenderMottakerDto(
         idType == IdType.ORGNR && id != null && !id.matches(Regex("[0-9]{9}"))
 
     /**
+     * Fødselsnummer og d-nummer består av nøyaktig 11 siffer.
+     **/
+    fun harUgyldigFnr(): Boolean =
+        idType == IdType.FNR && id != null && !id.matches(Regex("[0-9]{11}"))
+
+    /**
      * Dokarkiv aksepterer kun disse ved oppdatering/ferdigstilling av journalpost
      **/
     enum class IdType {

@@ -9,6 +9,7 @@ import no.nav.aap.postmottak.avklaringsbehov.løsning.AvklarSaksnummerLøsning
 import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.JournalpostRepository
 import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.sak.SaksnummerRepository
 import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.sak.Saksvurdering
+import no.nav.aap.postmottak.gateway.AvsenderMottakerDto
 import no.nav.aap.postmottak.gateway.BehandlingsflytGateway
 import no.nav.aap.postmottak.journalpostogbehandling.Ident
 import no.nav.aap.postmottak.journalpostogbehandling.behandling.BehandlingId
@@ -37,9 +38,7 @@ class AvklarSakLøser(
     }
 
     override fun løs(kontekst: AvklaringsbehovKontekst, løsning: AvklarSaksnummerLøsning): LøsningsResultat {
-        if (løsning.avsenderMottaker?.harUgyldigOrgnummer() == true) {
-            throw UgyldigForespørselException("Organisasjonsnummer må bestå av 9 siffer.")
-        }
+        løsning.avsenderMottaker?.let { validerAvsenderMottaker(it) }
 
         if (løsning.opprettNySak) {
             if (saksnummerRepository.eksistererAvslagPåTidligereBehandling(kontekst.kontekst.behandlingId)) throw AvslagException()
@@ -59,6 +58,15 @@ class AvklarSakLøser(
         }
 
         return LøsningsResultat("Dokument er tildelt sak ${løsning.saksnummer}")
+    }
+
+    private fun validerAvsenderMottaker(avsenderMottaker: AvsenderMottakerDto) {
+        val feilmelding = when {
+            avsenderMottaker.harUgyldigOrgnummer() -> "Organisasjonsnummer må bestå av 9 siffer."
+            avsenderMottaker.harUgyldigFnr() -> "Fødselsnummer må bestå av 11 siffer."
+            else -> return
+        }
+        throw UgyldigForespørselException(feilmelding)
     }
 
     override fun forBehov(): Definisjon {
