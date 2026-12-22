@@ -40,11 +40,7 @@ class AvklaringsbehovRepositoryImpl(private val connection: DBConnection) : Avkl
         grunn: ÅrsakTilSettPåVent?,
         endretAv: String
     ) {
-        var avklaringsbehovId = hentRelevantAvklaringsbehov(behandlingId, definisjon)
-
-        if (avklaringsbehovId == null) {
-            avklaringsbehovId = opprettAvklaringsbehov(behandlingId, definisjon, funnetISteg)
-        }
+        val avklaringsbehovId = finnEllerOpprettAvklaringsbehov(behandlingId, definisjon, funnetISteg)
 
         endreAvklaringsbehov(
             avklaringsbehovId,
@@ -56,6 +52,49 @@ class AvklaringsbehovRepositoryImpl(private val connection: DBConnection) : Avkl
                 frist = frist
             )
         )
+    }
+
+    /**
+     * Oppretter avklaringsbehovet, eller finner det som finnes fra før, i én spørring.
+     *
+     * Hvis en annen transaksjon oppretter samme behov samtidig, venter INSERT på den og gjør ingenting.
+     * SELECT i samme spørring bruker snapshotet fra før den andre transaksjonen committet, og ser ikke raden.
+     * Da henter vi raden i en egen spørring, som får et nytt snapshot (READ COMMITTED).
+     */
+    private fun finnEllerOpprettAvklaringsbehov(
+        behandlingId: BehandlingId,
+        definisjon: Definisjon,
+        funnetISteg: StegType
+    ): Long {
+        val query = """
+            WITH inserted AS (
+                INSERT INTO AVKLARINGSBEHOV (behandling_id, definisjon, funnet_i_steg)
+                VALUES (?, ?, ?)
+                ON CONFLICT (behandling_id, definisjon) DO NOTHING
+                RETURNING id
+            )
+            SELECT id FROM inserted
+            UNION ALL
+            SELECT id FROM AVKLARINGSBEHOV WHERE behandling_id = ? AND definisjon = ?
+            LIMIT 1
+        """.trimIndent()
+
+        val avklaringsbehovId = connection.queryFirstOrNull<Long>(query) {
+            setParams {
+                setLong(1, behandlingId.toLong())
+                setEnumName(2, definisjon.kode)
+                setEnumName(3, funnetISteg)
+                setLong(4, behandlingId.toLong())
+                setEnumName(5, definisjon.kode)
+            }
+            setRowMapper {
+                it.getLong("id")
+            }
+        } ?: hentRelevantAvklaringsbehov(behandlingId, definisjon)
+
+        return checkNotNull(avklaringsbehovId) {
+            "Finner ikke avklaringsbehov for behandling=${behandlingId.id}, definisjon=${definisjon.kode}"
+        }
     }
 
     private fun hentRelevantAvklaringsbehov(
@@ -74,25 +113,6 @@ class AvklaringsbehovRepositoryImpl(private val connection: DBConnection) : Avkl
             }
             setRowMapper {
                 it.getLong("id")
-            }
-        }
-    }
-
-    private fun opprettAvklaringsbehov(
-        behandlingId: BehandlingId,
-        definisjon: Definisjon,
-        funnetISteg: StegType
-    ): Long {
-        val query = """
-                    INSERT INTO AVKLARINGSBEHOV (behandling_id, definisjon, funnet_i_steg) 
-                    VALUES (?, ?, ?)
-                    """.trimIndent()
-
-        return connection.executeReturnKey(query) {
-            setParams {
-                setLong(1, behandlingId.toLong())
-                setEnumName(2, definisjon.kode)
-                setEnumName(3, funnetISteg)
             }
         }
     }
