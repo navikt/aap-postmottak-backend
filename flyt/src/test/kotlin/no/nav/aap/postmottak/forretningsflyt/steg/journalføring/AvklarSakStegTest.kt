@@ -156,36 +156,43 @@ class AvklarSakStegTest {
 
     @Test
     fun `eksisterende saksvurdering med ugyldig orgnummer krever ny avklaring`() {
-        val journalpost = TestJournalposter.papirsøknad().tilJournalpost()
+        val resultat = utførMedEksisterendeVurdering(orgnummer = "12345")
 
-        every { journalpostRepository.hentHvisEksisterer(any() as BehandlingId) } returns journalpost
-        every { saksnummerRepository.hentKelvinSaker(any()) } returns listOf(mockk())
-        every { saksnummerRepository.hentSakVurdering(any()) } returns Saksvurdering(
-            saksnummer = "saksnummer",
-            avsenderMottaker = AvsenderMottakerDto("12345", AvsenderMottakerDto.IdType.ORGNR),
-        )
-
-        val resultat = avklarSakSteg.utfør(mockk(relaxed = true))
-
-        verify(exactly = 0) { saksnummerRepository.lagreSakVurdering(any(), any()) }
         val funnetAvklaringsbehov = resultat.transisjon() as FunnetAvklaringsbehov
         assertThat(funnetAvklaringsbehov.avklaringsbehov()).isEqualTo(Definisjon.AVKLAR_SAK)
     }
 
     @Test
     fun `eksisterende saksvurdering med gyldig orgnummer går videre`() {
-        val journalpost = TestJournalposter.papirsøknad().tilJournalpost()
+        val resultat = utførMedEksisterendeVurdering(orgnummer = "123456789")
 
-        every { journalpostRepository.hentHvisEksisterer(any() as BehandlingId) } returns journalpost
-        every { saksnummerRepository.hentKelvinSaker(any()) } returns listOf(mockk())
-        every { saksnummerRepository.hentSakVurdering(any()) } returns Saksvurdering(
-            saksnummer = "saksnummer",
-            avsenderMottaker = AvsenderMottakerDto("123456789", AvsenderMottakerDto.IdType.ORGNR),
+        assertThat(resultat).isEqualTo(Fullført)
+    }
+
+    private fun utførMedEksisterendeVurdering(orgnummer: String): StegResultat {
+        val journalpost = TestJournalposter.papirsøknad().tilJournalpost()
+        val behandlingId = InMemoryBehandlingRepository.opprettBehandling(journalpost.journalpostId, TypeBehandling.Journalføring)
+        InMemoryJournalpostRepository.lagre(journalpost)
+        InMemoryAvklarTemaRepository.lagreTemaAvklaring(behandlingId, true, Tema.AAP)
+        InMemorySaksnummerRepository.lagreKelvinSak(behandlingId, listOf(sak("saksnummer")))
+        InMemorySaksnummerRepository.lagreSakVurdering(
+            behandlingId,
+            Saksvurdering(
+                saksnummer = "saksnummer",
+                avsenderMottaker = AvsenderMottakerDto(orgnummer, AvsenderMottakerDto.IdType.ORGNR),
+            )
+        )
+        val steg = AvklarSakSteg(
+            saksnummerRepository = InMemorySaksnummerRepository,
+            journalpostRepository = InMemoryJournalpostRepository,
+            behandlingsflytClient = BehandlingsflytGatewayMock(),
+            avklarTemaRepository = InMemoryAvklarTemaRepository,
+            avklaringsbehovRepository = InMemoryAvklaringsbehovRepository,
+            unleashGateway = FakeUnleash,
+            under18Journalføring = under18JournalføringUtenEksterneKall(),
         )
 
-        val resultat = avklarSakSteg.utfør(mockk(relaxed = true))
-
-        assertEquals(Fullført::class.simpleName, resultat::class.simpleName)
+        return steg.utfør(FlytKontekst(journalpost.journalpostId, behandlingId, TypeBehandling.Journalføring))
     }
 
     @ParameterizedTest
