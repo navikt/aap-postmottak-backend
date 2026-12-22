@@ -4,8 +4,10 @@ import no.nav.aap.komponenter.httpklient.exception.UgyldigForespørselException
 import no.nav.aap.postmottak.journalpostogbehandling.behandling.Behandling
 import no.nav.aap.postmottak.kontrakt.avklaringsbehov.Definisjon
 import no.nav.aap.postmottak.kontrakt.behandling.Status
+import org.slf4j.LoggerFactory
 
 internal object ValiderBehandlingTilstand {
+    private val log = LoggerFactory.getLogger(javaClass)
 
     fun validerTilstandBehandling(
         behandling: Behandling,
@@ -17,14 +19,22 @@ internal object ValiderBehandlingTilstand {
             validerVentepunkt(avklaringsbehov, eksisterenedeAvklaringsbehov)
             if (!eksisterenedeAvklaringsbehov.map { a -> a.definisjon }
                     .contains(avklaringsbehov) && !avklaringsbehov.erFrivillig()) {
-                throw IllegalArgumentException("Forsøker løse avklaringsbehov $avklaringsbehov ikke knyttet til behandlingen, har $eksisterenedeAvklaringsbehov")
+                log.warn(
+                    "Forsøker løse avklaringsbehov $avklaringsbehov ikke knyttet til behandlingen, " +
+                        "har ${eksisterenedeAvklaringsbehov.filter { it.erÅpent() }}"
+                )
+                throw UgyldigForespørselException(
+                    "Forsøker å løse avklaringsbehov '${avklaringsbehov.name}' som ikke hører til behandlingen."
+                )
             }
             val flyt = behandling.flyt()
             if (!flyt.erStegFørEllerLik(avklaringsbehov.løsesISteg, behandling.aktivtSteg())) {
-                throw IllegalArgumentException(
-                    "Forsøker løse avklaringsbehov $avklaringsbehov som er definert i et steg etter nåværende steg[${behandling.aktivtSteg()}] ${
-                        behandling.typeBehandling.identifikator()
-                    }"
+                log.warn(
+                    "Forsøker løse avklaringsbehov $avklaringsbehov som er definert i et steg etter nåværende " +
+                        "steg[${behandling.aktivtSteg()}] ${behandling.typeBehandling.identifikator()}"
+                )
+                throw UgyldigForespørselException(
+                    "Aktivt steg ${behandling.aktivtSteg().name} må løses før du kan løse ${avklaringsbehov.name}."
                 )
             }
         }
