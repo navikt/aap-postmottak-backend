@@ -40,7 +40,7 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
-      - uses: actions/create-github-app-token@v3.4.0
+      - uses: actions/create-github-app-token@v3.5.0
         id: get-saksbehandling-token
         with:
           app-id: "${{ secrets.TEAM_AAP_GITHUB_APP_ID }}"
