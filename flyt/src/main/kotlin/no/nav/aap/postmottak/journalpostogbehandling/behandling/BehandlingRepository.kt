@@ -28,7 +28,6 @@ interface BehandlingRepository : Repository {
 
     fun oppdaterBehandlingStatus(behandlingId: BehandlingId, status: Status)
 
-    fun loggBesøktSteg(behandlingId: BehandlingId, tilstand: StegTilstand)
-
+    fun leggTilNyttAktivtSteg(behandlingId: BehandlingId, tilstand: StegTilstand)
 }
 

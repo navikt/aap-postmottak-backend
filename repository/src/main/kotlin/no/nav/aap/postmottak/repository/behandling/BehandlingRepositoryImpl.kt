@@ -111,7 +111,7 @@ class BehandlingRepositoryImpl(private val connection: DBConnection) : Behandlin
         }
     }
 
-    override fun loggBesøktSteg(behandlingId: BehandlingId, tilstand: StegTilstand) {
+    override fun leggTilNyttAktivtSteg(behandlingId: BehandlingId, tilstand: StegTilstand) {
         val updateQuery = """
             UPDATE STEG_HISTORIKK set aktiv = false WHERE behandling_id = ? and aktiv = true
         """.trimIndent()
@@ -237,5 +237,4 @@ from behandling b
             }
         }
     }
-
 }

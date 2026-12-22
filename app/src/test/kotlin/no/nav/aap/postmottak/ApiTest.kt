@@ -380,7 +380,7 @@ class ApiTest {
                     under18Id,
                     Under18Søknadsgrunnlag(person.id, setOf(søknad.journalpostId))
                 )
-                behandlinger.loggBesøktSteg(
+                behandlinger.leggTilNyttAktivtSteg(
                     journalføringId,
                     StegTilstand(stegType = StegType.IVERKSETTES, stegStatus = StegStatus.AVSLUTTER)
                 )

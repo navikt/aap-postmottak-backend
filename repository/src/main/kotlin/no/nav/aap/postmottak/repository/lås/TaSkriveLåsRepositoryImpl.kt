@@ -58,4 +58,13 @@ class TaSkriveLåsRepositoryImpl(private val connection: DBConnection): TaSkrive
             }
         }
     }
+
+    override fun medLåstBehandling(
+        behandlingId: BehandlingId,
+        block: (BehandlingSkrivelås) -> Unit
+    ) {
+        val skrivelås = lås(behandlingId)
+        block(skrivelås)
+        verifiserSkrivelås(skrivelås)
+    }
 }
