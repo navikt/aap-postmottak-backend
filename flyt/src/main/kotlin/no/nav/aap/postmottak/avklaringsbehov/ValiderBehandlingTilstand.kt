@@ -28,7 +28,9 @@ internal object ValiderBehandlingTilstand {
                 )
             }
             val flyt = behandling.flyt()
-            if (!flyt.erStegFørEllerLik(avklaringsbehov.løsesISteg, behandling.aktivtSteg())) {
+            if (!avklaringsbehov.erVentebehov() &&
+                !flyt.erStegFørEllerLik(avklaringsbehov.løsesISteg, behandling.aktivtSteg())
+            ) {
                 log.warn(
                     "Forsøker løse avklaringsbehov $avklaringsbehov som er definert i et steg etter nåværende " +
                         "steg[${behandling.aktivtSteg()}] ${behandling.typeBehandling.identifikator()}"

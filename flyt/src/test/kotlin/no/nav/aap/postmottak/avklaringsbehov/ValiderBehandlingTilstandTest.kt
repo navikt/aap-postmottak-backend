@@ -10,6 +10,7 @@ import no.nav.aap.postmottak.kontrakt.avklaringsbehov.Definisjon
 import no.nav.aap.postmottak.kontrakt.behandling.TypeBehandling
 import no.nav.aap.postmottak.kontrakt.journalpost.JournalpostId
 import no.nav.aap.postmottak.kontrakt.steg.StegType
+import org.assertj.core.api.Assertions.assertThatCode
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import java.time.LocalDateTime
@@ -44,6 +45,24 @@ class ValiderBehandlingTilstandTest {
             )
         }.isInstanceOf(UgyldigForespørselException::class.java)
             .hasMessage("Aktivt steg AVKLAR_TEMA må løses før du kan løse AVKLAR_SAK.")
+    }
+
+    @Test
+    fun `løsning av manuelt satt på vent er gyldig selv om ventebehovet ikke har et steg i flyten`() {
+        val behandling = journalføringIAvklarTema()
+        val manueltSattPåVent = Avklaringsbehov(
+            id = 1,
+            definisjon = Definisjon.MANUELT_SATT_PÅ_VENT,
+            funnetISteg = StegType.AVKLAR_TEMA
+        )
+
+        assertThatCode {
+            ValiderBehandlingTilstand.validerTilstandBehandling(
+                behandling = behandling,
+                avklaringsbehov = Definisjon.MANUELT_SATT_PÅ_VENT,
+                eksisterenedeAvklaringsbehov = listOf(manueltSattPåVent)
+            )
+        }.doesNotThrowAnyException()
     }
 
     private fun journalføringIAvklarTema() = Behandling(
