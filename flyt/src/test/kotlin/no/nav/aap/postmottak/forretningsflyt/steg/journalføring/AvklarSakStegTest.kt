@@ -24,6 +24,7 @@ import no.nav.aap.postmottak.flyt.steg.FantAvklaringsbehov
 import no.nav.aap.postmottak.flyt.steg.Fullført
 import no.nav.aap.postmottak.flyt.steg.FunnetAvklaringsbehov
 import no.nav.aap.postmottak.flyt.steg.StegResultat
+import no.nav.aap.postmottak.gateway.AvsenderMottakerDto
 import no.nav.aap.postmottak.gateway.BehandlingsflytSak
 import no.nav.aap.postmottak.gateway.Fagsystem
 import no.nav.aap.postmottak.gateway.ForelderPersonopplysninger
@@ -151,6 +152,40 @@ class AvklarSakStegTest {
 
         assertEquals(Fullført::class.simpleName, resultat::class.simpleName)
 
+    }
+
+    @Test
+    fun `eksisterende saksvurdering med ugyldig orgnummer krever ny avklaring`() {
+        val journalpost = TestJournalposter.papirsøknad().tilJournalpost()
+
+        every { journalpostRepository.hentHvisEksisterer(any() as BehandlingId) } returns journalpost
+        every { saksnummerRepository.hentKelvinSaker(any()) } returns listOf(mockk())
+        every { saksnummerRepository.hentSakVurdering(any()) } returns Saksvurdering(
+            saksnummer = "saksnummer",
+            avsenderMottaker = AvsenderMottakerDto("12345", AvsenderMottakerDto.IdType.ORGNR),
+        )
+
+        val resultat = avklarSakSteg.utfør(mockk(relaxed = true))
+
+        verify(exactly = 0) { saksnummerRepository.lagreSakVurdering(any(), any()) }
+        val funnetAvklaringsbehov = resultat.transisjon() as FunnetAvklaringsbehov
+        assertThat(funnetAvklaringsbehov.avklaringsbehov()).isEqualTo(Definisjon.AVKLAR_SAK)
+    }
+
+    @Test
+    fun `eksisterende saksvurdering med gyldig orgnummer går videre`() {
+        val journalpost = TestJournalposter.papirsøknad().tilJournalpost()
+
+        every { journalpostRepository.hentHvisEksisterer(any() as BehandlingId) } returns journalpost
+        every { saksnummerRepository.hentKelvinSaker(any()) } returns listOf(mockk())
+        every { saksnummerRepository.hentSakVurdering(any()) } returns Saksvurdering(
+            saksnummer = "saksnummer",
+            avsenderMottaker = AvsenderMottakerDto("123456789", AvsenderMottakerDto.IdType.ORGNR),
+        )
+
+        val resultat = avklarSakSteg.utfør(mockk(relaxed = true))
+
+        assertEquals(Fullført::class.simpleName, resultat::class.simpleName)
     }
 
     @ParameterizedTest

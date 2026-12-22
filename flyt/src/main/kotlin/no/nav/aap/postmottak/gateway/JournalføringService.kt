@@ -178,6 +178,12 @@ data class AvsenderMottakerDto(
     fun erGyldig(): Boolean = navn != null || (id != null && idType != null)
 
     /**
+     * Norsk organisasjonsnummer består av nøyaktig 9 siffer. Utenlandske organisasjoner bruker UTL_ORG.
+     **/
+    fun harUgyldigOrgnummer(): Boolean =
+        idType == IdType.ORGNR && id != null && !id.matches(Regex("[0-9]{9}"))
+
+    /**
      * Dokarkiv aksepterer kun disse ved oppdatering/ferdigstilling av journalpost
      **/
     enum class IdType {
