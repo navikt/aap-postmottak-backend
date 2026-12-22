@@ -145,6 +145,27 @@ internal class AvklarSakLøserTest {
         verify { behandlingsflytGateway wasNot Called }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = ["1234567890", "123456789012", "1234567890a", "123456 78901"])
+    fun `ugyldig fødselsnummer avvises før vurderingen lagres`(fødselsnummer: String) {
+        val kontekst = opprettKontekst()
+        val løsning = AvklarSaksnummerLøsning(
+            "12345",
+            avsenderMottaker = AvsenderMottakerDto(
+                id = fødselsnummer,
+                idType = AvsenderMottakerDto.IdType.FNR,
+                navn = "Person",
+            ),
+        )
+
+        assertThatThrownBy { avklarSakLøser.løs(kontekst, løsning) }
+            .isInstanceOf(UgyldigForespørselException::class.java)
+            .hasMessage("Fødselsnummer må bestå av 11 siffer.")
+
+        verify { saksnummerRepository wasNot Called }
+        verify { behandlingsflytGateway wasNot Called }
+    }
+
     @Test
     fun `organisasjonsnummer uten id avvises før vurderingen lagres`() {
         val kontekst = opprettKontekst()
