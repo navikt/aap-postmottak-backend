@@ -6,7 +6,7 @@ import io.mockk.mockk
 import io.mockk.verify
 import no.nav.aap.behandlingsflyt.kontrakt.statistikk.ResultatKode
 import no.nav.aap.komponenter.type.Periode
-import no.nav.aap.postmottak.avklaringsbehov.AvklaringsbehovRepository
+import no.nav.aap.postmottak.avklaringsbehov.AvklaringsbehovService
 import no.nav.aap.postmottak.avklaringsbehov.løser.BehandlingsflytGatewayMock
 import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.JournalpostRepository
 import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.JournalpostService
@@ -20,9 +20,7 @@ import no.nav.aap.postmottak.journalpostogbehandling.flyt.FlytKontekst
 import no.nav.aap.postmottak.journalpostogbehandling.Ident
 import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.tema.Tema
 import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.tema.TemaVurdering
-import no.nav.aap.postmottak.flyt.steg.FantAvklaringsbehov
 import no.nav.aap.postmottak.flyt.steg.Fullført
-import no.nav.aap.postmottak.flyt.steg.FunnetAvklaringsbehov
 import no.nav.aap.postmottak.flyt.steg.StegResultat
 import no.nav.aap.postmottak.gateway.AvsenderMottakerDto
 import no.nav.aap.postmottak.gateway.BehandlingsflytSak
@@ -42,6 +40,7 @@ import no.nav.aap.postmottak.gateway.GeografiskTilknytning
 import no.nav.aap.postmottak.gateway.GeografiskTilknytningOgAdressebeskyttelse
 import no.nav.aap.postmottak.journalpostogbehandling.behandling.BehandlingId
 import no.nav.aap.postmottak.journalpostogbehandling.journalpost.Brevkoder
+import no.nav.aap.postmottak.journalpostogbehandling.journalpost.Journalpost
 import no.nav.aap.postmottak.journalpostogbehandling.journalpost.DokumentInfoId
 import no.nav.aap.postmottak.klient.behandlingsflyt.BehandlingsflytKlient
 import no.nav.aap.postmottak.kontrakt.avklaringsbehov.Definisjon
@@ -71,8 +70,16 @@ import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.EnumSource
 import java.time.LocalDate
+import java.util.concurrent.atomic.AtomicLong
 
 class AvklarSakStegTest {
+
+    private val behandlingId = BehandlingId(nesteBehandlingId.getAndIncrement())
+    private val kontekst = FlytKontekst(
+        journalpostId = JournalpostId(1),
+        behandlingId = behandlingId,
+        behandlingType = TypeBehandling.Journalføring,
+    )
 
     @BeforeEach
     fun setup() {
@@ -88,14 +95,13 @@ class AvklarSakStegTest {
     val journalpostRepository = mockk<JournalpostRepository>()
     val saksnummerRepository: SaksnummerRepository = mockk(relaxed = true)
     val avklarTemaRepository: AvklarTemaRepository = mockk(relaxed = true)
-    val avklaringsbehovRepository: AvklaringsbehovRepository = mockk(relaxed = true)
     val unleashGateway: UnleashGateway = mockk(relaxed = true)
     val under18Journalføring = mockk<Under18Journalføring>(relaxed = true)
 
     val avklarSakSteg = AvklarSakSteg(
         saksnummerRepository,
         journalpostRepository,
-        behandlingsflytClient, avklarTemaRepository, avklaringsbehovRepository, unleashGateway, under18Journalføring
+        behandlingsflytClient, avklarTemaRepository, InMemoryAvklaringsbehovRepository, AvklaringsbehovService(InMemoryAvklaringsbehovRepository), unleashGateway, under18Journalføring
     )
 
 
@@ -110,7 +116,7 @@ class AvklarSakStegTest {
             ), null
         )
 
-        val resultat = avklarSakSteg.utfør(mockk(relaxed = true))
+        val resultat = avklarSakSteg.utfør(kontekst)
 
         verify(exactly = 1) { behandlingsflytClient.finnEllerOpprettSak(any(), any()) }
         verify(exactly = 1) { saksnummerRepository.lagreSakVurdering(any(), any()) }
@@ -127,14 +133,12 @@ class AvklarSakStegTest {
         every { saksnummerRepository.hentKelvinSaker(any()) } returns listOf(mockk())
         every { saksnummerRepository.hentSakVurdering(any()) } returns null
 
-        val resultat = avklarSakSteg.utfør(mockk(relaxed = true))
+        val resultat = avklarSakSteg.utfør(kontekst)
 
         verify(exactly = 0) { behandlingsflytClient.finnEllerOpprettSak(any(), any()) }
         verify(exactly = 0) { saksnummerRepository.lagreSakVurdering(any(), any()) }
 
-        assertEquals(FantAvklaringsbehov::class.simpleName, resultat::class.simpleName)
-        val funnetAvklaringsbehov = resultat.transisjon() as FunnetAvklaringsbehov
-        assertThat(funnetAvklaringsbehov.avklaringsbehov()).isEqualTo(Definisjon.AVKLAR_SAK)
+        assertAvklarSakBehov(resultat)
     }
 
     @Test
@@ -145,7 +149,7 @@ class AvklarSakStegTest {
 
         every { saksnummerRepository.hentKelvinSaker(any()) } returns listOf(mockk())
 
-        val resultat = avklarSakSteg.utfør(mockk(relaxed = true))
+        val resultat = avklarSakSteg.utfør(kontekst)
 
         verify(exactly = 0) { behandlingsflytClient.finnEllerOpprettSak(any(), any()) }
         verify(exactly = 0) { saksnummerRepository.lagreSakVurdering(any(), any()) }
@@ -155,59 +159,130 @@ class AvklarSakStegTest {
     }
 
     @Test
-    fun `eksisterende saksvurdering med ugyldig orgnummer krever ny avklaring`() {
-        val resultat = utførMedEksisterendeVurdering(AvsenderMottakerDto("12345", AvsenderMottakerDto.IdType.ORGNR))
+    fun `vurdering fra saksbehandler med ugyldig orgnummer åpner avklaringsbehovet på nytt`() {
+        val oppsett = lagOppsettMedVurderingFraSaksbehandler(TestJournalposter.papirsøknad().tilJournalpost(), orgnr("12345"))
 
-        val funnetAvklaringsbehov = resultat.transisjon() as FunnetAvklaringsbehov
-        assertThat(funnetAvklaringsbehov.avklaringsbehov()).isEqualTo(Definisjon.AVKLAR_SAK)
+        val resultat = oppsett.utfør()
+
+        oppsett.assertÅpentAvklarSakBehov(resultat)
     }
 
     @Test
-    fun `eksisterende saksvurdering med gyldig orgnummer går videre`() {
-        val resultat = utførMedEksisterendeVurdering(AvsenderMottakerDto("123456789", AvsenderMottakerDto.IdType.ORGNR))
+    fun `vurdering fra saksbehandler med gyldig orgnummer gjelder videre`() {
+        val oppsett = lagOppsettMedVurderingFraSaksbehandler(TestJournalposter.papirsøknad().tilJournalpost(), orgnr("123456789"))
+
+        val resultat = oppsett.utfør()
 
         assertThat(resultat).isEqualTo(Fullført)
+        assertThat(InMemoryAvklaringsbehovRepository.hentAvklaringsbehovene(oppsett.behandlingId).åpne()).isEmpty()
     }
 
     @Test
-    fun `eksisterende saksvurdering med ugyldig fødselsnummer krever ny avklaring`() {
-        val resultat = utførMedEksisterendeVurdering(AvsenderMottakerDto("12345", AvsenderMottakerDto.IdType.FNR))
+    fun `vurdering fra saksbehandler med ugyldig fødselsnummer åpner avklaringsbehovet på nytt`() {
+        val oppsett = lagOppsettMedVurderingFraSaksbehandler(TestJournalposter.papirsøknad().tilJournalpost(), fnr("12345"))
 
-        val funnetAvklaringsbehov = resultat.transisjon() as FunnetAvklaringsbehov
-        assertThat(funnetAvklaringsbehov.avklaringsbehov()).isEqualTo(Definisjon.AVKLAR_SAK)
+        val resultat = oppsett.utfør()
+
+        oppsett.assertÅpentAvklarSakBehov(resultat)
     }
 
     @Test
-    fun `eksisterende saksvurdering med gyldig fødselsnummer går videre`() {
-        val resultat = utførMedEksisterendeVurdering(AvsenderMottakerDto("12345678901", AvsenderMottakerDto.IdType.FNR))
+    fun `vurdering fra saksbehandler med gyldig fødselsnummer gjelder videre`() {
+        val oppsett = lagOppsettMedVurderingFraSaksbehandler(TestJournalposter.papirsøknad().tilJournalpost(), fnr("12345678901"))
+
+        val resultat = oppsett.utfør()
 
         assertThat(resultat).isEqualTo(Fullført)
+        assertThat(InMemoryAvklaringsbehovRepository.hentAvklaringsbehovene(oppsett.behandlingId).åpne()).isEmpty()
     }
 
-    private fun utførMedEksisterendeVurdering(avsenderMottaker: AvsenderMottakerDto): StegResultat {
-        val journalpost = TestJournalposter.papirsøknad().tilJournalpost()
+    @Test
+    fun `søknad om AAP i utlandet på papir med ugyldig orgnummer i vurderingen fra saksbehandler åpner behovet på nytt`() {
+        val oppsett = lagOppsettMedVurderingFraSaksbehandler(utlandssøknadPåPapir(), orgnr("12345"))
+
+        val resultat = oppsett.utfør()
+
+        oppsett.assertÅpentAvklarSakBehov(resultat)
+        assertThat(InMemorySaksnummerRepository.hentSakVurdering(oppsett.behandlingId)?.avsenderMottaker?.id)
+            .isEqualTo("12345")
+    }
+
+    @Test
+    fun `automatisk avklaring overskriver ikke vurdering fra saksbehandler`() {
+        val oppsett = lagOppsettMedVurderingFraSaksbehandler(utlandssøknadPåPapir(), orgnr("123456789"))
+        val vurderingFørSteget = InMemorySaksnummerRepository.hentSakVurdering(oppsett.behandlingId)
+
+        val resultat = oppsett.utfør()
+
+        assertThat(resultat).isEqualTo(Fullført)
+        assertThat(InMemorySaksnummerRepository.hentSakVurdering(oppsett.behandlingId)).isEqualTo(vurderingFørSteget)
+        assertThat(InMemoryAvklaringsbehovRepository.hentAvklaringsbehovene(oppsett.behandlingId).åpne()).isEmpty()
+    }
+
+    @Test
+    fun `automatisk avklaring regnes ut på nytt uten å opprette avklaringsbehov`() {
+        val journalpost = utlandssøknadPåPapir()
         val behandlingId = InMemoryBehandlingRepository.opprettBehandling(journalpost.journalpostId, TypeBehandling.Journalføring)
         InMemoryJournalpostRepository.lagre(journalpost)
         InMemoryAvklarTemaRepository.lagreTemaAvklaring(behandlingId, true, Tema.AAP)
         InMemorySaksnummerRepository.lagreKelvinSak(behandlingId, listOf(sak("saksnummer")))
-        InMemorySaksnummerRepository.lagreSakVurdering(
+        val oppsett = InMemoryOppsett(journalpost, behandlingId)
+
+        val første = oppsett.utfør()
+        val andre = oppsett.utfør()
+
+        assertThat(første).isEqualTo(Fullført)
+        assertThat(andre).isEqualTo(Fullført)
+        assertThat(InMemorySaksnummerRepository.hentSakVurdering(behandlingId)?.saksnummer).isEqualTo("saksnummer")
+        assertThat(InMemoryAvklaringsbehovRepository.hentAvklaringsbehovene(behandlingId).åpne()).isEmpty()
+    }
+
+    private fun orgnr(id: String) = AvsenderMottakerDto(id, AvsenderMottakerDto.IdType.ORGNR)
+
+    private fun fnr(id: String) = AvsenderMottakerDto(id, AvsenderMottakerDto.IdType.FNR)
+
+    private fun utlandssøknadPåPapir() =
+        TestJournalPost(brevkode = Brevkoder.SØKNAD_OM_AAP_I_UTLANDET, kanal = KanalFraKodeverk.SKAN_NETS).tilJournalpost()
+
+    private inner class InMemoryOppsett(val journalpost: Journalpost, val behandlingId: BehandlingId) {
+        private val steg = AvklarSakSteg(
+            saksnummerRepository = InMemorySaksnummerRepository,
+            journalpostRepository = InMemoryJournalpostRepository,
+            behandlingsflytClient = BehandlingsflytGatewayMock(),
+            avklarTemaRepository = InMemoryAvklarTemaRepository,
+            avklaringsbehovRepository = InMemoryAvklaringsbehovRepository,
+            avklaringsbehovService = AvklaringsbehovService(InMemoryAvklaringsbehovRepository),
+            unleashGateway = FakeUnleash,
+            under18Journalføring = under18JournalføringUtenEksterneKall(),
+        )
+
+        fun lagreVurdering(avsenderMottaker: AvsenderMottakerDto) = InMemorySaksnummerRepository.lagreSakVurdering(
             behandlingId,
             Saksvurdering(
                 saksnummer = "saksnummer",
                 avsenderMottaker = avsenderMottaker,
             )
         )
-        val steg = AvklarSakSteg(
-            saksnummerRepository = InMemorySaksnummerRepository,
-            journalpostRepository = InMemoryJournalpostRepository,
-            behandlingsflytClient = BehandlingsflytGatewayMock(),
-            avklarTemaRepository = InMemoryAvklarTemaRepository,
-            avklaringsbehovRepository = InMemoryAvklaringsbehovRepository,
-            unleashGateway = FakeUnleash,
-            under18Journalføring = under18JournalføringUtenEksterneKall(),
-        )
 
-        return steg.utfør(FlytKontekst(journalpost.journalpostId, behandlingId, TypeBehandling.Journalføring))
+        fun utfør(): StegResultat =
+            steg.utfør(FlytKontekst(journalpost.journalpostId, behandlingId, TypeBehandling.Journalføring))
+
+        fun assertÅpentAvklarSakBehov(resultat: StegResultat) {
+            assertThat(resultat).isEqualTo(Fullført)
+            val åpne = InMemoryAvklaringsbehovRepository.hentAvklaringsbehovene(behandlingId).åpne()
+            assertThat(åpne.map { it.definisjon }).containsExactly(Definisjon.AVKLAR_SAK)
+        }
+    }
+
+    private fun lagOppsettMedVurderingFraSaksbehandler(journalpost: Journalpost, avsenderMottaker: AvsenderMottakerDto): InMemoryOppsett {
+        val behandlingId = InMemoryBehandlingRepository.opprettBehandling(journalpost.journalpostId, TypeBehandling.Journalføring)
+        InMemoryJournalpostRepository.lagre(journalpost)
+        InMemoryAvklarTemaRepository.lagreTemaAvklaring(behandlingId, true, Tema.AAP)
+        InMemorySaksnummerRepository.lagreKelvinSak(behandlingId, listOf(sak("saksnummer")))
+        InMemoryAvklaringsbehovRepository.opprett(behandlingId, Definisjon.AVKLAR_SAK, StegType.AVKLAR_SAK)
+        InMemoryAvklaringsbehovRepository.hentAvklaringsbehovene(behandlingId)
+            .løsAvklaringsbehov(Definisjon.AVKLAR_SAK, begrunnelse = "...", endretAv = "Z1234")
+        return InMemoryOppsett(journalpost, behandlingId).also { it.lagreVurdering(avsenderMottaker) }
     }
 
     @ParameterizedTest
@@ -218,7 +293,7 @@ class AvklarSakStegTest {
 
         every { journalpostRepository.hentHvisEksisterer(any() as BehandlingId) } returns journalpost
 
-        val resultat = avklarSakSteg.utfør(mockk(relaxed = true))
+        val resultat = avklarSakSteg.utfør(kontekst)
 
         verify(exactly = 0) { saksnummerRepository.lagreSakVurdering(any(), any()) }
         verify(exactly = 0) { behandlingsflytClient.finnEllerOpprettSak(any(), any()) }
@@ -232,7 +307,7 @@ class AvklarSakStegTest {
 
         every { journalpostRepository.hentHvisEksisterer(any() as BehandlingId) } returns journalpost
 
-        val resultat = avklarSakSteg.utfør(mockk(relaxed = true))
+        val resultat = avklarSakSteg.utfør(kontekst)
 
         verify(exactly = 0) { saksnummerRepository.lagreSakVurdering(any(), any()) }
         assertEquals(Fullført::class.simpleName, resultat::class.simpleName)
@@ -246,7 +321,7 @@ class AvklarSakStegTest {
 
         every { journalpostRepository.hentHvisEksisterer(any() as BehandlingId) } returns journalpost
 
-        val resultat = avklarSakSteg.utfør(mockk(relaxed = true))
+        val resultat = avklarSakSteg.utfør(kontekst)
 
         verify(exactly = 0) { behandlingsflytClient.finnEllerOpprettSak(any(), any()) }
         verify(exactly = 1) {
@@ -274,12 +349,10 @@ class AvklarSakStegTest {
         ))
         every { saksnummerRepository.hentSakVurdering(any()) } returns null
 
-        val resultat = avklarSakSteg.utfør(mockk(relaxed = true))
+        val resultat = avklarSakSteg.utfør(kontekst)
 
         verify(exactly = 0) { behandlingsflytClient.finnEllerOpprettSak(any(), any()) }
-        assertEquals(FantAvklaringsbehov::class.simpleName, resultat::class.simpleName)
-        val funnetAvklaringsbehov = resultat.transisjon() as FunnetAvklaringsbehov
-        assertThat(funnetAvklaringsbehov.avklaringsbehov()).isEqualTo(Definisjon.AVKLAR_SAK)
+        assertAvklarSakBehov(resultat)
     }
 
     @Test
@@ -298,7 +371,7 @@ class AvklarSakStegTest {
         )
         every { unleashGateway.isEnabled(PostmottakFeature.AutomatiskKlageJournalforing) } returns true
 
-        val resultat = avklarSakSteg.utfør(mockk(relaxed = true))
+        val resultat = avklarSakSteg.utfør(kontekst)
 
         verify(exactly = 0) { behandlingsflytClient.finnEllerOpprettSak(any(), any()) }
         verify(exactly = 1) {
@@ -319,12 +392,10 @@ class AvklarSakStegTest {
         every { saksnummerRepository.hentKelvinSaker(any()) } returns emptyList()
         every { unleashGateway.isEnabled(PostmottakFeature.AutomatiskKlageJournalforing) } returns true
 
-        val resultat = avklarSakSteg.utfør(mockk(relaxed = true))
+        val resultat = avklarSakSteg.utfør(kontekst)
 
         verify(exactly = 0) { saksnummerRepository.lagreSakVurdering(any(), any()) }
-        assertEquals(FantAvklaringsbehov::class.simpleName, resultat::class.simpleName)
-        val funnetAvklaringsbehov = resultat.transisjon() as FunnetAvklaringsbehov
-        assertThat(funnetAvklaringsbehov.avklaringsbehov()).isEqualTo(Definisjon.AVKLAR_SAK)
+        assertAvklarSakBehov(resultat)
     }
 
     @Test
@@ -340,12 +411,10 @@ class AvklarSakStegTest {
         )
         every { unleashGateway.isEnabled(PostmottakFeature.AutomatiskKlageJournalforing) } returns true
 
-        val resultat = avklarSakSteg.utfør(mockk(relaxed = true))
+        val resultat = avklarSakSteg.utfør(kontekst)
 
         verify(exactly = 0) { saksnummerRepository.lagreSakVurdering(any(), any()) }
-        assertEquals(FantAvklaringsbehov::class.simpleName, resultat::class.simpleName)
-        val funnetAvklaringsbehov = resultat.transisjon() as FunnetAvklaringsbehov
-        assertThat(funnetAvklaringsbehov.avklaringsbehov()).isEqualTo(Definisjon.AVKLAR_SAK)
+        assertAvklarSakBehov(resultat)
     }
 
     private val periode = Periode(LocalDate.of(2021, 1, 1), LocalDate.of(2022, 1, 1))
@@ -365,12 +434,13 @@ class AvklarSakStegTest {
         every { saksnummerRepository.hentKelvinSaker(any()) } returns kelvinSaker
         every { unleashGateway.isEnabled(PostmottakFeature.AutomatiskJournalforingSoknadUtland) } returns toggle
 
-        return avklarSakSteg.utfør(mockk(relaxed = true))
+        return avklarSakSteg.utfør(kontekst)
     }
 
     private fun assertAvklarSakBehov(resultat: StegResultat) {
-        assertEquals(FantAvklaringsbehov::class.simpleName, resultat::class.simpleName)
-        assertThat((resultat.transisjon() as FunnetAvklaringsbehov).avklaringsbehov()).isEqualTo(Definisjon.AVKLAR_SAK)
+        assertEquals(Fullført::class.simpleName, resultat::class.simpleName)
+        val åpne = InMemoryAvklaringsbehovRepository.hentAvklaringsbehovene(behandlingId).åpne()
+        assertThat(åpne.map { it.definisjon }).containsExactly(Definisjon.AVKLAR_SAK)
     }
 
     private fun assertSakValgt(resultat: StegResultat, forventetSaksnummer: String) {
@@ -402,6 +472,7 @@ class AvklarSakStegTest {
             behandlingsflytClient = BehandlingsflytGatewayMock(),
             avklarTemaRepository = InMemoryAvklarTemaRepository,
             avklaringsbehovRepository = InMemoryAvklaringsbehovRepository,
+            avklaringsbehovService = AvklaringsbehovService(InMemoryAvklaringsbehovRepository),
             unleashGateway = FakeUnleash,
             under18Journalføring = under18JournalføringUtenEksterneKall(),
         )
@@ -476,7 +547,7 @@ class AvklarSakStegTest {
         every { journalpostRepository.hentHvisEksisterer(any() as BehandlingId) } returns journalpost
         every { unleashGateway.isEnabled(PostmottakFeature.AutomatiskJournalforingSoknadUtland) } returns true
 
-        val resultat = avklarSakSteg.utfør(mockk(relaxed = true))
+        val resultat = avklarSakSteg.utfør(kontekst)
 
         verify(exactly = 0) { saksnummerRepository.lagreSakVurdering(any(), any()) }
         assertEquals(Fullført::class.simpleName, resultat::class.simpleName)
@@ -489,7 +560,7 @@ class AvklarSakStegTest {
         every { journalpostRepository.hentHvisEksisterer(any() as BehandlingId) } returns journalpost
         every { unleashGateway.isEnabled(PostmottakFeature.AutomatiskJournalforingSoknadUtland) } returns true
 
-        val resultat = avklarSakSteg.utfør(mockk(relaxed = true))
+        val resultat = avklarSakSteg.utfør(kontekst)
 
         verify(exactly = 0) { saksnummerRepository.lagreSakVurdering(any(), any()) }
         assertEquals(Fullført::class.simpleName, resultat::class.simpleName)
@@ -539,4 +610,7 @@ class AvklarSakStegTest {
         )
     }
 
+    private companion object {
+        val nesteBehandlingId = AtomicLong(50_000)
+    }
 }

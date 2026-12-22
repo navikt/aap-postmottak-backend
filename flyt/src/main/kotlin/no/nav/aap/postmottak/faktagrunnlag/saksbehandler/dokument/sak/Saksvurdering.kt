@@ -27,4 +27,7 @@ data class Saksvurdering(
         }
 
     }
+
+    fun erGyldig(): Boolean =
+        avsenderMottaker == null || !(avsenderMottaker.harUgyldigOrgnummer() || avsenderMottaker.harUgyldigFnr())
 }
