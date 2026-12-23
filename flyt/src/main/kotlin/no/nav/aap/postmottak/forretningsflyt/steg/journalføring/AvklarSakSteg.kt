@@ -4,6 +4,7 @@ import no.nav.aap.behandlingsflyt.kontrakt.statistikk.ResultatKode
 import no.nav.aap.komponenter.gateway.GatewayProvider
 import no.nav.aap.lookup.repository.RepositoryProvider
 import no.nav.aap.postmottak.avklaringsbehov.AvklaringsbehovRepository
+import no.nav.aap.postmottak.avklaringsbehov.AvklaringsbehovService
 import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.JournalpostRepository
 import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.sak.Saksinfo
 import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.sak.SaksnummerRepository
@@ -11,8 +12,8 @@ import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.sak.Saksvurder
 import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.sak.tillaterAutomatiskBehandlingAvLegeerklæring
 import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.tema.AvklarTemaRepository
 import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.tema.Tema
+import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.tema.TemaVurdering
 import no.nav.aap.postmottak.flyt.steg.BehandlingSteg
-import no.nav.aap.postmottak.flyt.steg.FantAvklaringsbehov
 import no.nav.aap.postmottak.flyt.steg.FlytSteg
 import no.nav.aap.postmottak.flyt.steg.Fullført
 import no.nav.aap.postmottak.flyt.steg.StegResultat
@@ -36,6 +37,7 @@ class AvklarSakSteg(
     private val behandlingsflytClient: BehandlingsflytGateway,
     private val avklarTemaRepository: AvklarTemaRepository,
     private val avklaringsbehovRepository: AvklaringsbehovRepository,
+    private val avklaringsbehovService: AvklaringsbehovService,
     private val unleashGateway: UnleashGateway,
     private val under18Journalføring: Under18Journalføring,
 ) : BehandlingSteg {
@@ -52,6 +54,7 @@ class AvklarSakSteg(
                 gatewayProvider.provide(BehandlingsflytGateway::class),
                 repositoryProvider.provide(AvklarTemaRepository::class),
                 repositoryProvider.provide(AvklaringsbehovRepository::class),
+                AvklaringsbehovService(repositoryProvider),
                 gatewayProvider.provide(UnleashGateway::class),
                 Under18Journalføring.konstruer(repositoryProvider, gatewayProvider)
             )
@@ -71,67 +74,94 @@ class AvklarSakSteg(
          */
         val journalpost =
             requireNotNull(journalpostRepository.hentHvisEksisterer(kontekst.behandlingId)) { "Journalpost mangler i AvklarSakSteg." }
+        val temavurdering = avklarTemaRepository.hentTemaAvklaring(kontekst.behandlingId)
 
-        if (journalpost.erUgyldig()) return Fullført
+        if (skalHoppeOverSteg(journalpost, avklartTema(journalpost, temavurdering))) return Fullført
 
-        if (journalpost.status == Journalstatus.JOURNALFOERT && journalpost.fagsystem != Fagsystem.KELVIN.name) {
+        val behovForVurdering = utledBehov(
+            kontekst, journalpost, temavurdering, saksbehandlerHarVurdert = harSaksbehandlerVurdert(kontekst.behandlingId)
+        )
+        val harGyldigVurdering = saksnummerRepository.hentSakVurdering(kontekst.behandlingId)?.erGyldig() == true
+
+        avklaringsbehovService.oppdaterAvklaringsbehov(
+            definisjon = Definisjon.AVKLAR_SAK,
+            vedtakBehøverVurdering = { behovForVurdering is BehovForVurdering.Manuell },
+            erTilstrekkeligVurdert = { harGyldigVurdering },
+            kontekst = kontekst,
+        )
+        if (behovForVurdering is BehovForVurdering.Automatisk) {
+            saksnummerRepository.lagreSakVurdering(kontekst.behandlingId, behovForVurdering.vurdering)
+        }
+
+        return Fullført
+    }
+
+    private fun avklartTema(journalpost: Journalpost, temavurdering: TemaVurdering?): Tema =
+        temavurdering?.tema ?: Tema.fraString(journalpost.tema)
+
+    private fun skalHoppeOverSteg(journalpost: Journalpost, tema: Tema): Boolean = when {
+        journalpost.erUgyldig() -> true
+
+        journalpost.status == Journalstatus.JOURNALFOERT && journalpost.fagsystem != Fagsystem.KELVIN.name -> {
             log.info("Journalposten har blitt journalført utenfor Kelvin. Fagsystem: ${journalpost.fagsystem}.")
-            return Fullført
-        }
-        val temavurdering =
-            avklarTemaRepository.hentTemaAvklaring(kontekst.behandlingId)
-
-        val tema = temavurdering?.tema ?: Tema.fraString(journalpost.tema)
-
-        if (!tema.journalføresIPostmottak()) {
-            return Fullført
-        } else if (tema == Tema.OPP) {
-            avklarGenerellSakMaskinelt(kontekst.behandlingId)
-            return Fullført
-        } else if (journalpost.status == Journalstatus.JOURNALFOERT) {
-            if (journalpost.fagsystem != Fagsystem.KELVIN.name) {
-                log.info("Journalpost ${journalpost.journalpostId} har blitt journalført på annet fagsystem, går videre til neste steg.")
-                return Fullført
-            }
-            log.info("Journalpost har alt blitt journalført på Kelvin-sak. Setter saksavklaring tilsvarende journalpost")
-            saksnummerRepository.lagreSakVurdering(
-                kontekst.behandlingId,
-                Saksvurdering(saksnummer = journalpost.saksnummer)
-            )
-            return Fullført
+            true
         }
 
-        val saksnummerVurdering = saksnummerRepository.hentSakVurdering(kontekst.behandlingId)
+        else -> !tema.journalføresIPostmottak()
+    }
+
+    private fun harSaksbehandlerVurdert(behandlingId: BehandlingId): Boolean =
+        avklaringsbehovRepository.hentAvklaringsbehovene(behandlingId)
+            .hentBehovForDefinisjon(Definisjon.AVKLAR_SAK)?.harAvsluttetStatusIHistorikken() == true
+
+    private sealed interface BehovForVurdering {
+        object Manuell : BehovForVurdering
+        class Automatisk(val vurdering: Saksvurdering) : BehovForVurdering
+    }
+
+    /**
+     * Avgjør om saken må avklares av saksbehandler, eller kan avklares maskinelt. Lagrer ingenting selv.
+     * Automatisk avklaring regnes ut på nytt hver gang steget kjører, men en vurdering fra saksbehandler gjelder alltid.
+     * Rekkefølgen på grenene er viktig: den første som passer vinner.
+     */
+    private fun utledBehov(
+        kontekst: FlytKontekst,
+        journalpost: Journalpost,
+        temavurdering: TemaVurdering?,
+        saksbehandlerHarVurdert: Boolean,
+    ): BehovForVurdering {
+        val behandlingId = kontekst.behandlingId
         val tillaterAutomatiskLegeerklæring by lazy { tillaterAutomatiskLegeerklæring(kontekst) }
-        val eksisterendeKelvinSaker = saksnummerRepository.hentKelvinSaker(kontekst.behandlingId)
+        val eksisterendeKelvinSaker = saksnummerRepository.hentKelvinSaker(behandlingId)
         val automatiskKlageJournalføring = unleashGateway.isEnabled(PostmottakFeature.AutomatiskKlageJournalforing)
 
-        return if (unleashGateway.isEnabled(PostmottakFeature.AutomatiskJournalforingSoknadUtland) && journalpost.erSøknadOmAapIUtlandet()) {
-            avklarSakForSøknadOmAapIUtlandet(kontekst.behandlingId, journalpost, eksisterendeKelvinSaker, saksnummerVurdering)
-        } else if (journalpost.erDigitalSøknad() || (journalpost.erDigitalLegeerklæring() && tillaterAutomatiskLegeerklæring) || journalpost.erDigitaltMeldekort()) {
-            avklarFagSakMaskinelt(kontekst.behandlingId, journalpost)
-            Fullført
-        } else if (automatiskKlageJournalføring && journalpost.erKlage() && eksisterendeKelvinSaker.size == 1) {
-            saksnummerRepository.lagreSakVurdering(
-                kontekst.behandlingId,
-                Saksvurdering(saksnummer = eksisterendeKelvinSaker.single().saksnummer, opprettetNy = false)
-            )
-            Fullført
-        } else if (saksnummerVurdering?.avsenderMottaker?.harUgyldigOrgnummer() == true) {
-            log.info("Eksisterende saksvurdering har ugyldig orgnummer for avsender, ber om ny avklaring.")
-            FantAvklaringsbehov(Definisjon.AVKLAR_SAK)
-        } else if (saksnummerVurdering?.avsenderMottaker?.harUgyldigFnr() == true) {
-            log.info("Eksisterende saksvurdering har ugyldig fødselsnummer for avsender, ber om ny avklaring.")
-            FantAvklaringsbehov(Definisjon.AVKLAR_SAK)
-        } else if (saksnummerVurdering != null) {
-            Fullført
-        } else if (temavurdering?.skalTilAap == true && temavurdering.tema == Tema.AAP &&
-            under18Journalføring.under18VedBekreftetAap(journalpost, eksisterendeKelvinSaker.isNotEmpty()) != null
-        ) {
-            saksnummerRepository.lagreSakVurdering(kontekst.behandlingId, Saksvurdering(generellSak = true, under18 = true))
-            Fullført
-        } else {
-            FantAvklaringsbehov(Definisjon.AVKLAR_SAK)
+        return when {
+            avklartTema(journalpost, temavurdering) == Tema.OPP ->
+                BehovForVurdering.Automatisk(Saksvurdering(saksnummer = null, generellSak = true))
+
+            journalpost.status == Journalstatus.JOURNALFOERT -> {
+                log.info("Journalpost har alt blitt journalført på Kelvin-sak. Setter saksavklaring tilsvarende journalpost")
+                BehovForVurdering.Automatisk(Saksvurdering(saksnummer = journalpost.saksnummer))
+            }
+
+            saksbehandlerHarVurdert -> BehovForVurdering.Manuell
+
+            unleashGateway.isEnabled(PostmottakFeature.AutomatiskJournalforingSoknadUtland) && journalpost.erSøknadOmAapIUtlandet() ->
+                vurderBehovForVurderingForSøknadOmAapIUtlandet(behandlingId, journalpost, eksisterendeKelvinSaker)
+
+            journalpost.erDigitalSøknad() || (journalpost.erDigitalLegeerklæring() && tillaterAutomatiskLegeerklæring) || journalpost.erDigitaltMeldekort() ->
+                BehovForVurdering.Automatisk(finnEllerOpprettSak(journalpost))
+
+            automatiskKlageJournalføring && journalpost.erKlage() && eksisterendeKelvinSaker.size == 1 ->
+                BehovForVurdering.Automatisk(
+                    Saksvurdering(saksnummer = eksisterendeKelvinSaker.single().saksnummer, opprettetNy = false)
+                )
+
+            temavurdering?.skalTilAap == true && temavurdering.tema == Tema.AAP &&
+                    under18Journalføring.under18VedBekreftetAap(journalpost, eksisterendeKelvinSaker.isNotEmpty()) != null ->
+                BehovForVurdering.Automatisk(Saksvurdering(generellSak = true, under18 = true))
+
+            else -> BehovForVurdering.Manuell
         }
     }
 
@@ -140,22 +170,20 @@ class AvklarSakSteg(
         return kelvinSaker.tillaterAutomatiskBehandlingAvLegeerklæring()
     }
 
-    private fun avklarFagSakMaskinelt(behandlingId: BehandlingId, journalpost: Journalpost) {
+    /** Spør behandlingsflyt hver gang. Kallet er idempotent, men dette er den eneste ekstern handlingen i vurderingen. */
+    private fun finnEllerOpprettSak(journalpost: Journalpost): Saksvurdering {
         val saksnummer = behandlingsflytClient.finnEllerOpprettSak(
             Ident(journalpost.person.aktivIdent().identifikator),
             journalpost.mottattDato
         ).saksnummer
-        saksnummerRepository.lagreSakVurdering(behandlingId, Saksvurdering(saksnummer, false))
+        return Saksvurdering(saksnummer, false)
     }
 
-    private fun avklarSakForSøknadOmAapIUtlandet(
+    private fun vurderBehovForVurderingForSøknadOmAapIUtlandet(
         behandlingId: BehandlingId,
         journalpost: Journalpost,
         kelvinSaker: List<Saksinfo>,
-        eksisterendeVurdering: Saksvurdering?
-    ): StegResultat {
-        if (eksisterendeVurdering != null) return Fullført
-
+    ): BehovForVurdering {
         val sakerSomIkkeErTrukket = kelvinSaker.filter { it.resultat != ResultatKode.TRUKKET }
         if (sakerSomIkkeErTrukket.size > 1) {
             error(
@@ -163,21 +191,8 @@ class AvklarSakSteg(
                         "JournalpostId ${journalpost.journalpostId}, behandlingId $behandlingId."
             )
         }
-        val sak = sakerSomIkkeErTrukket.singleOrNull()
+        val sak = sakerSomIkkeErTrukket.singleOrNull() ?: return BehovForVurdering.Manuell
 
-        return if (sak == null) {
-            FantAvklaringsbehov(Definisjon.AVKLAR_SAK)
-        } else {
-            saksnummerRepository.lagreSakVurdering(
-                behandlingId,
-                Saksvurdering(saksnummer = sak.saksnummer, opprettetNy = false)
-            )
-            avklaringsbehovRepository.hentAvklaringsbehovene(behandlingId).avbrytForSteg(StegType.AVKLAR_SAK)
-            Fullført
-        }
-    }
-
-    private fun avklarGenerellSakMaskinelt(behandlingId: BehandlingId) {
-        saksnummerRepository.lagreSakVurdering(behandlingId, Saksvurdering(saksnummer = null, generellSak = true))
+        return BehovForVurdering.Automatisk(Saksvurdering(saksnummer = sak.saksnummer, opprettetNy = false))
     }
 }
