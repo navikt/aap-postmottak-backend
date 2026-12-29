@@ -3,7 +3,6 @@ package no.nav.aap.postmottak.avklaringsbehov
 import no.nav.aap.komponenter.verdityper.Bruker
 import no.nav.aap.postmottak.SYSTEMBRUKER
 import no.nav.aap.postmottak.avklaringsbehov.løser.ÅrsakTilSettPåVent
-import no.nav.aap.postmottak.flyt.utledType
 import no.nav.aap.postmottak.journalpostogbehandling.behandling.Behandling
 import no.nav.aap.postmottak.journalpostogbehandling.behandling.BehandlingId
 import no.nav.aap.postmottak.kontrakt.avklaringsbehov.Definisjon
@@ -150,7 +149,7 @@ class Avklaringsbehovene(
 
     fun validerPlassering(behandling: Behandling) {
         val nesteSteg = behandling.aktivtSteg()
-        val behandlingFlyt = utledType(behandling.typeBehandling).flyt()
+        val behandlingFlyt = behandling.flyt()
         behandlingFlyt.forberedFlyt(nesteSteg)
         val uhåndterteBehov = alle().filter { it.erÅpent() }
             .filter { definisjon ->

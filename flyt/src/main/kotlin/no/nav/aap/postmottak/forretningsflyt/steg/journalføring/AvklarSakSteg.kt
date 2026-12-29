@@ -117,6 +117,12 @@ class AvklarSakSteg(
                 Saksvurdering(saksnummer = eksisterendeKelvinSaker.single().saksnummer, opprettetNy = false)
             )
             Fullført
+        } else if (saksnummerVurdering?.avsenderMottaker?.harUgyldigOrgnummer() == true) {
+            log.info("Eksisterende saksvurdering har ugyldig orgnummer for avsender, ber om ny avklaring.")
+            FantAvklaringsbehov(Definisjon.AVKLAR_SAK)
+        } else if (saksnummerVurdering?.avsenderMottaker?.harUgyldigFnr() == true) {
+            log.info("Eksisterende saksvurdering har ugyldig fødselsnummer for avsender, ber om ny avklaring.")
+            FantAvklaringsbehov(Definisjon.AVKLAR_SAK)
         } else if (saksnummerVurdering != null) {
             Fullført
         } else if (temavurdering?.skalTilAap == true && temavurdering.tema == Tema.AAP &&

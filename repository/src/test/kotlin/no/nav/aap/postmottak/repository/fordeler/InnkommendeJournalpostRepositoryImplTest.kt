@@ -8,7 +8,6 @@ import no.nav.aap.komponenter.dbconnect.transaction
 import no.nav.aap.komponenter.dbtest.TestDataSource
 import no.nav.aap.postmottak.journalpostogbehandling.Ident
 import no.nav.aap.postmottak.kontrakt.journalpost.JournalpostId
-import no.nav.aap.postmottak.test.modell.TestPerson
 import no.nav.aap.postmottak.test.modell.genererIdent
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -236,9 +235,10 @@ class InnkommendeJournalpostRepositoryImplTest {
 
     @Test
     fun `bare andre journalposter registrert etter vent på søkerens identer teller`() {
-        val historiskIdent = Ident(genererIdent(LocalDate.now().minusYears(19)).identifikator, aktivIdent = false)
-        val person = TestPerson().let { it.copy(identer = it.identer + historiskIdent) }
-        val annenPerson = TestPerson()
+        val aktivIdent = genererIdent(LocalDate.of(2007, 1, 1))
+        val historiskIdent = Ident(genererIdent(LocalDate.of(2007, 1, 2)).identifikator, aktivIdent = false)
+        val annenPersonsIdent = genererIdent(LocalDate.of(2007, 1, 3))
+        val søkerensIdenter = listOf(aktivIdent, historiskIdent)
         fun innkommende(id: Long, brukerId: String) = InnkommendeJournalpost(
             journalpostId = JournalpostId(id),
             status = InnkommendeJournalpostStatus.EVALUERT,
@@ -249,18 +249,18 @@ class InnkommendeJournalpostRepositoryImplTest {
 
         dataSource.transaction { connection ->
             val repository = InnkommendeJournalpostRepositoryImpl(connection)
-            repository.lagre(innkommende(301, person.aktivIdent().identifikator))
+            repository.lagre(innkommende(301, aktivIdent.identifikator))
             repository.lagre(innkommende(302, historiskIdent.identifikator))
-            repository.lagre(innkommende(303, annenPerson.aktivIdent().identifikator))
+            repository.lagre(innkommende(303, annenPersonsIdent.identifikator))
         }
 
         dataSource.transaction(readOnly = true) { connection ->
             val repository = InnkommendeJournalpostRepositoryImpl(connection)
             val før = LocalDateTime.now().minusDays(1)
             val hovedjournalpost = JournalpostId(301)
-            assertThat(repository.harNyJournalpostEtter(person.identer.toList(), før, hovedjournalpost)).isTrue()
-            assertThat(repository.harNyJournalpostEtter(listOf(person.aktivIdent()), før, hovedjournalpost)).isFalse()
-            assertThat(repository.harNyJournalpostEtter(person.identer.toList(), før.plusDays(2), hovedjournalpost)).isFalse()
+            assertThat(repository.harNyJournalpostEtter(søkerensIdenter, før, hovedjournalpost)).isTrue()
+            assertThat(repository.harNyJournalpostEtter(listOf(aktivIdent), før, hovedjournalpost)).isFalse()
+            assertThat(repository.harNyJournalpostEtter(søkerensIdenter, før.plusDays(2), hovedjournalpost)).isFalse()
         }
     }
 }

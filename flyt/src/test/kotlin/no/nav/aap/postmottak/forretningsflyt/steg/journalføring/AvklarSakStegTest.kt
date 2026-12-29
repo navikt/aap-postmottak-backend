@@ -24,6 +24,7 @@ import no.nav.aap.postmottak.flyt.steg.FantAvklaringsbehov
 import no.nav.aap.postmottak.flyt.steg.Fullført
 import no.nav.aap.postmottak.flyt.steg.FunnetAvklaringsbehov
 import no.nav.aap.postmottak.flyt.steg.StegResultat
+import no.nav.aap.postmottak.gateway.AvsenderMottakerDto
 import no.nav.aap.postmottak.gateway.BehandlingsflytSak
 import no.nav.aap.postmottak.gateway.Fagsystem
 import no.nav.aap.postmottak.gateway.ForelderPersonopplysninger
@@ -151,6 +152,62 @@ class AvklarSakStegTest {
 
         assertEquals(Fullført::class.simpleName, resultat::class.simpleName)
 
+    }
+
+    @Test
+    fun `eksisterende saksvurdering med ugyldig orgnummer krever ny avklaring`() {
+        val resultat = utførMedEksisterendeVurdering(AvsenderMottakerDto("12345", AvsenderMottakerDto.IdType.ORGNR))
+
+        val funnetAvklaringsbehov = resultat.transisjon() as FunnetAvklaringsbehov
+        assertThat(funnetAvklaringsbehov.avklaringsbehov()).isEqualTo(Definisjon.AVKLAR_SAK)
+    }
+
+    @Test
+    fun `eksisterende saksvurdering med gyldig orgnummer går videre`() {
+        val resultat = utførMedEksisterendeVurdering(AvsenderMottakerDto("123456789", AvsenderMottakerDto.IdType.ORGNR))
+
+        assertThat(resultat).isEqualTo(Fullført)
+    }
+
+    @Test
+    fun `eksisterende saksvurdering med ugyldig fødselsnummer krever ny avklaring`() {
+        val resultat = utførMedEksisterendeVurdering(AvsenderMottakerDto("12345", AvsenderMottakerDto.IdType.FNR))
+
+        val funnetAvklaringsbehov = resultat.transisjon() as FunnetAvklaringsbehov
+        assertThat(funnetAvklaringsbehov.avklaringsbehov()).isEqualTo(Definisjon.AVKLAR_SAK)
+    }
+
+    @Test
+    fun `eksisterende saksvurdering med gyldig fødselsnummer går videre`() {
+        val resultat = utførMedEksisterendeVurdering(AvsenderMottakerDto("12345678901", AvsenderMottakerDto.IdType.FNR))
+
+        assertThat(resultat).isEqualTo(Fullført)
+    }
+
+    private fun utførMedEksisterendeVurdering(avsenderMottaker: AvsenderMottakerDto): StegResultat {
+        val journalpost = TestJournalposter.papirsøknad().tilJournalpost()
+        val behandlingId = InMemoryBehandlingRepository.opprettBehandling(journalpost.journalpostId, TypeBehandling.Journalføring)
+        InMemoryJournalpostRepository.lagre(journalpost)
+        InMemoryAvklarTemaRepository.lagreTemaAvklaring(behandlingId, true, Tema.AAP)
+        InMemorySaksnummerRepository.lagreKelvinSak(behandlingId, listOf(sak("saksnummer")))
+        InMemorySaksnummerRepository.lagreSakVurdering(
+            behandlingId,
+            Saksvurdering(
+                saksnummer = "saksnummer",
+                avsenderMottaker = avsenderMottaker,
+            )
+        )
+        val steg = AvklarSakSteg(
+            saksnummerRepository = InMemorySaksnummerRepository,
+            journalpostRepository = InMemoryJournalpostRepository,
+            behandlingsflytClient = BehandlingsflytGatewayMock(),
+            avklarTemaRepository = InMemoryAvklarTemaRepository,
+            avklaringsbehovRepository = InMemoryAvklaringsbehovRepository,
+            unleashGateway = FakeUnleash,
+            under18Journalføring = under18JournalføringUtenEksterneKall(),
+        )
+
+        return steg.utfør(FlytKontekst(journalpost.journalpostId, behandlingId, TypeBehandling.Journalføring))
     }
 
     @ParameterizedTest

@@ -10,4 +10,6 @@ interface TaSkriveLåsRepository: Repository {
     fun lås(referanse: Behandlingsreferanse): BehandlingSkrivelås
 
     fun verifiserSkrivelås(skrivelås: BehandlingSkrivelås)
+
+    fun medLåstBehandling(behandlingId: BehandlingId, block: (it: BehandlingSkrivelås) -> Unit)
 }

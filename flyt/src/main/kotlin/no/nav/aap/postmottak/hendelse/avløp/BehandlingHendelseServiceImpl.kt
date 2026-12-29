@@ -6,7 +6,6 @@ import no.nav.aap.motor.JobbInput
 import no.nav.aap.postmottak.avklaringsbehov.Avklaringsbehovene
 import no.nav.aap.postmottak.avklaringsbehov.løser.ÅrsakTilSettPåVent
 import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.JournalpostRepository
-import no.nav.aap.postmottak.flyt.utledType
 import no.nav.aap.postmottak.journalpostogbehandling.behandling.Behandling
 import no.nav.aap.postmottak.kontrakt.hendelse.AvklaringsbehovHendelseDto
 import no.nav.aap.postmottak.kontrakt.hendelse.DokumentflytStoppetHendelse
@@ -37,7 +36,7 @@ class BehandlingHendelseServiceImpl(
         val ident = journalpost.person.aktivIdent().identifikator
 
         val alleAvklaringsbehov = avklaringsbehovene.alle()
-            .sortedWith(compareBy(utledType(behandling.typeBehandling).flyt().stegComparator) { it.funnetISteg })
+            .sortedWith(behandling.flyt().avklaringsbehovComparator)
         val aktivtAvklaringsbehov = alleAvklaringsbehov.firstOrNull {
             !it.erVentepunkt() && it.skalStoppeHer(behandling.aktivtSteg())
         }

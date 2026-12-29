@@ -10,11 +10,9 @@ interface BehandlingType {
     fun flyt(): BehandlingFlyt
 }
 
-fun utledType(identifikator: TypeBehandling): BehandlingType {
-    return when (identifikator) {
-        TypeBehandling.Fordeling -> Fordelingflyt
-        TypeBehandling.DokumentHåndtering -> Dokumentflyt
-        TypeBehandling.Journalføring -> Journalføringsflyt
-        TypeBehandling.Under18 -> Under18Flyt
-    }
+fun TypeBehandling.flyt(): BehandlingFlyt = when (this) {
+    TypeBehandling.Fordeling -> Fordelingflyt.flyt()
+    TypeBehandling.DokumentHåndtering -> Dokumentflyt.flyt()
+    TypeBehandling.Journalføring -> Journalføringsflyt.flyt()
+    TypeBehandling.Under18 -> Under18Flyt.flyt()
 }

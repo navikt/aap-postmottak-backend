@@ -25,7 +25,7 @@ Skjema: `repository/src/main/resources/flyway/` (`V1.<n>__beskrivelse.sql`). Imp
 | Fordelingsvurdering | behandling | `AVKLAR_FORDELING_VURDERING`, `AVKLAR_FORDELING_GRUNNLAG` | `AvklarFordelingSteg`, løser | ja (men Fordeling → Journalføring kopierer ingenting) |
 | Tema-vurdering | behandling | `TEMAVURDERING`, `TEMAVURDERING_GRUNNLAG` | `AvklarTemaSteg`, løser | ja |
 | Saksvurdering | behandling | `SAKSNUMMER_AVKLARING`, `SAKSVURDERING_GRUNNLAG` | `AvklarSakSteg`, løser | ja |
-| Snapshot av Kelvin-saker | behandling | `INNHENTEDE_SAKER_FOR_BEHANDLING`, `SAKER_PAA_BEHANDLING` | `SaksnummerInfoKrav` | ja (siste snapshot) |
+| Snapshot av Kelvin-saker | behandling | `INNHENTEDE_SAKER_FOR_BEHANDLING`, `SAKER_PAA_BEHANDLING` | `SaksnummerInfoKrav` | ja (siste snapshot, siste lagrede rad per saksnummer) |
 | Digitaliseringsvurdering | behandling | `DIGITALISERINGSAVKLARING`, `DIGITALISERINGSVURDERING_GRUNNLAG` | `DigitaliserDokumentSteg`, løser | ja |
 | Overleveringsvurdering | behandling | `OVERLEVERING_VURDERING`, `OVERLEVERING_GRUNNLAG` | `OverleverTilFagsystemSteg`, løser | ja |
 | Manuell overstyring til Arena | ident | `MANUELL_FORDELING` | for hånd (SQL) | ikke relevant |

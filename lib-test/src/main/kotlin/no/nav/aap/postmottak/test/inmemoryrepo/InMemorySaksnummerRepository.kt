@@ -4,6 +4,7 @@ import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.sak.Journalpos
 import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.sak.Saksinfo
 import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.sak.SaksnummerRepository
 import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.sak.Saksvurdering
+import no.nav.aap.postmottak.faktagrunnlag.saksbehandler.dokument.sak.sistePerSaksnummer
 import no.nav.aap.postmottak.journalpostogbehandling.behandling.BehandlingId
 import no.nav.aap.postmottak.kontrakt.journalpost.JournalpostId
 import java.util.concurrent.ConcurrentHashMap
@@ -17,7 +18,7 @@ object InMemorySaksnummerRepository : SaksnummerRepository {
     }
 
     override fun hentSakVurdering(behandlingId: BehandlingId) = vurderinger[behandlingId]
-    override fun hentKelvinSaker(behandlingId: BehandlingId) = kelvinSaker[behandlingId].orEmpty()
+    override fun hentKelvinSaker(behandlingId: BehandlingId) = kelvinSaker[behandlingId].orEmpty().sistePerSaksnummer()
     override fun lagreKelvinSak(behandlingId: BehandlingId, saksinfo: List<Saksinfo>) {
         kelvinSaker[behandlingId] = saksinfo.toList()
     }

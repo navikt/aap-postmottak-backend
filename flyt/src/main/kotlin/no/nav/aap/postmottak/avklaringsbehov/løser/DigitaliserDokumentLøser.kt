@@ -31,7 +31,7 @@ class DigitaliserDokumentLøser(
             journalpost = journalpost,
             kategori = løsning.kategori,
             strukturertDokument = løsning.strukturertDokument,
-            søknadsdato = løsning.søknadsdato,
+            innsendtDato = løsning.søknadsdato,
             saksvurdering = sakVurderingRepository.hentSakVurdering(behandlingId)
         )
         struktureringsvurderingRepository.lagre(

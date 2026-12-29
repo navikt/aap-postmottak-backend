@@ -14,10 +14,16 @@ import java.time.LocalDateTime
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.collections.all
+import kotlin.collections.orEmpty
+import kotlin.collections.plus
+import kotlin.collections.set
 
 object InMemoryBehandlingRepository : BehandlingRepository {
     private val nesteId = AtomicLong(10_000)
     private val behandlinger = ConcurrentHashMap<BehandlingId, Behandling>()
+    private val memoryStegHistorikk = HashMap<BehandlingId, List<StegTilstand>>()
+    private val lock = Any()
 
     override fun opprettBehandling(journalpostId: JournalpostId, typeBehandling: TypeBehandling): BehandlingId {
         val id = BehandlingId(nesteId.incrementAndGet())
@@ -54,7 +60,7 @@ object InMemoryBehandlingRepository : BehandlingRepository {
     override fun oppdaterBehandlingStatus(behandlingId: BehandlingId, status: Status) =
         error("Statusoppdatering støttes ikke")
 
-    override fun loggBesøktSteg(behandlingId: BehandlingId, tilstand: StegTilstand) {
+    override fun leggTilNyttAktivtSteg(behandlingId: BehandlingId, tilstand: StegTilstand) {
         hent(behandlingId).visit(tilstand)
     }
 }

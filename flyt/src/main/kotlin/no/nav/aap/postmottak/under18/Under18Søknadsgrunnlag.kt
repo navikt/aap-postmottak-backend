@@ -4,6 +4,11 @@ import no.nav.aap.postmottak.journalpostogbehandling.journalpost.Journalpost
 import no.nav.aap.postmottak.journalpostogbehandling.behandling.BehandlingId
 import no.nav.aap.postmottak.kontrakt.journalpost.JournalpostId
 
+val under18Søknadsrekkefølge = compareBy<Journalpost>(
+    { it.mottattTid ?: it.mottattDato.atStartOfDay() },
+    { it.journalpostId.referanse },
+)
+
 data class Under18Søknadsgrunnlag(
     val personId: Long,
     val søknader: Set<JournalpostId>,

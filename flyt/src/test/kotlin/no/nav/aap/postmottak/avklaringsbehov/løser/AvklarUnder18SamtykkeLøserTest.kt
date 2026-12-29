@@ -20,18 +20,16 @@ import no.nav.aap.postmottak.under18.Under18Repository
 import no.nav.aap.postmottak.under18.Under18SamtykkeVurdering
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.params.ParameterizedTest
-import org.junit.jupiter.params.provider.ValueSource
 import java.time.LocalDate
 
 @Fakes
 class AvklarUnder18SamtykkeLøserTest {
     private val gatewayProvider = defaultGatewayProvider { register<FakeUnleash>() }
 
-    @ParameterizedTest
-    @ValueSource(ints = [7, 40])
-    fun `manglende samtykke setter på vent i løseren med avkortet frist`(dagerTil18: Long) {
-        medOppsett(fødselsdato = LocalDate.now().minusYears(18).plusDays(dagerTil18)) {
+    @Test
+    fun `manglende samtykke setter på vent til 18-årsdagen selv om den er mer enn tre uker unna`() {
+        val attenårsdag = LocalDate.now().plusDays(40)
+        medOppsett(fødselsdato = attenårsdag.minusYears(18)) {
             repositoryProvider, under18Repository, avklaringsbehovRepository, kontekst ->
             løs(repositoryProvider, kontekst, beggeForeldreSamtykket = false)
 
@@ -40,9 +38,9 @@ class AvklarUnder18SamtykkeLøserTest {
             val vent = avklaringsbehovRepository.hentAvklaringsbehovene(kontekst.behandlingId)
                 .hentVentepunkter()
                 .single()
-            val fødselsdato = LocalDate.now().minusYears(18).plusDays(dagerTil18)
+
             assertThat(vent.definisjon).isEqualTo(Definisjon.VENT_PA_UNDER18_SAMTYKKE)
-            assertThat(vent.frist()).isEqualTo(minOf(LocalDate.now().plusWeeks(3), fødselsdato.plusYears(18)))
+            assertThat(vent.frist()).isEqualTo(attenårsdag)
         }
     }
 

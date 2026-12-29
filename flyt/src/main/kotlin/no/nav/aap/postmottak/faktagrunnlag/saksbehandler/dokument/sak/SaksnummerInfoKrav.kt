@@ -51,7 +51,7 @@ class SaksnummerInfoKrav(
     )
 
     override fun oppdater(input: Input, registerdata: Registerdata, kontekst: FlytKontekst): Informasjonskrav.Endret {
-        val saker = registerdata.saker
+        val saker = registerdata.saker.sistePerSaksnummer()
         val eksisterendeSaker = saksnummerRepository.hentKelvinSaker(kontekst.behandlingId).toSet()
 
         if (saker.toSet() != eksisterendeSaker) {

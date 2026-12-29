@@ -11,6 +11,7 @@ public const val AVKLAR_SAKSNUMMER_KODE: String = "1340"
 public const val AVKLAR_OVERLEVERING_KODE: String = "1341"
 public const val AVKLAR_UNDER18_SØKNAD_KODE: String = "1344"
 public const val AVKLAR_UNDER18_SAMTYKKE_KODE: String = "1345"
+public const val VENT_PA_UNDER18_SAMTYKKE_KODE: String = "1347"
 @Deprecated("Manuell fordeling er fjernet. Fordeling skjer alltid automatisk; koden finnes bare i historiske data.")
 public const val AVKLAR_FORDELING_KODE: String = "1343"
 

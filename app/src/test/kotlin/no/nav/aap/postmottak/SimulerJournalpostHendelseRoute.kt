@@ -30,6 +30,7 @@ import org.apache.kafka.common.serialization.Serdes
 import org.apache.kafka.streams.TopologyTestDriver
 import org.slf4j.LoggerFactory
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.util.UUID
 import javax.sql.DataSource
 
@@ -86,6 +87,7 @@ data class SimulerJournalpostHendelseRequest(
     // Se [SimulertJournalpostScenario] for hva de ulike scenarioene setter opp
     // (brevkode, kanal, digital/papir-dokumenter osv.).
     val scenario: SimulertJournalpostScenario = SimulertJournalpostScenario.LEGEERKLÆRING,
+    val registreringsdato: LocalDate? = null,
 )
 
 fun NormalOpenAPIRoute.simulerJournalpostHendelseApi(
@@ -129,6 +131,8 @@ internal fun registrerTestJournalpost(request: SimulerJournalpostHendelseRequest
             SimulertJournalpostScenario.SØKNAD_UTENLANDSOPPHOLD -> utenlandsoppholdsøknad()
             SimulertJournalpostScenario.UTENLANDSK_ORGNR -> medUtenlandskOrgnr()
         }
+        val nå = LocalDateTime.now()
+        mottattTid = request.registreringsdato?.atTime(nå.toLocalTime()) ?: nå
     }
 }
 

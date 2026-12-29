@@ -33,7 +33,7 @@ Radlåsen serialiserer prosesseringen mot API-mutasjoner (`løs-behov`, `sett-p�
 ```text
 behandling, avklaringsbehovene = last
 avklaringsbehovene.validateTilstand(behandling)          kaster UgyldigForespørsel hvis status == AVSLUTTET
-flyt = utledType(type).flyt(); flyt.forberedFlyt(behandling.aktivtSteg())   markør := gjeldende steg
+flyt = behandling.flyt(); flyt.forberedFlyt(behandling.aktivtSteg())   markør := gjeldende steg
 
 if på vent:                                              et åpent VENTEPUNKT
     VentebehovEvaluererService.løsVentebehov:            som SYSTEMBRUKER

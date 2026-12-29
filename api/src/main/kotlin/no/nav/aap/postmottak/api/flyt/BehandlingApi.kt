@@ -16,7 +16,6 @@ import no.nav.aap.motor.JobbInput
 import no.nav.aap.postmottak.api.journalpostIdFraBehandlingResolver
 import no.nav.aap.postmottak.avklaringsbehov.AvklaringsbehovRepository
 import no.nav.aap.postmottak.avklaringsbehov.FrivilligeAvklaringsbehov
-import no.nav.aap.postmottak.flyt.utledType
 import no.nav.aap.postmottak.journalpostogbehandling.behandling.BehandlingRepository
 import no.nav.aap.postmottak.journalpostogbehandling.behandling.BehandlingsreferansePathParam
 import no.nav.aap.postmottak.journalpostogbehandling.lås.TaSkriveLåsRepository
@@ -50,7 +49,7 @@ fun NormalOpenAPIRoute.behandlingApi(
                     val avklaringsbehovRepository = repositoryProvider.provide(AvklaringsbehovRepository::class)
 
                     val behandling = behandlingRepository.hent(req)
-                    val flyt = utledType(behandling.typeBehandling).flyt()
+                    val flyt = behandling.flyt()
                     val avklaringsbehovene = avklaringsbehovRepository.hentAvklaringsbehovene(behandling.id)
 
                     DetaljertBehandlingDto(
